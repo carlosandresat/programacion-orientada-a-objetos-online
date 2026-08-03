@@ -1,6 +1,6 @@
 # ⚔️ GoQuest — Juego RPG por Consola en Go
 
-**GoQuest** es un juego de rol (RPG) por consola interactivo desarrollado en el lenguaje **Go (Golang)**. Está diseñado como un proyecto integrador para el curso universitario de **Programación Orientada a Objetos (POO)**, sirviendo como demostración práctica de los conceptos vistos desde la **Semana 1 hasta la Semana 5**.
+**GoQuest** es un juego de rol (RPG) por consola interactivo desarrollado en el lenguaje **Go (Golang)**. Está diseñado como un proyecto integrador para el curso universitario de **Programación Orientada a Objetos (POO)**, sirviendo como demostración práctica de los conceptos vistos desde la **Semana 1 hasta la Semana 6**.
 
 ---
 
@@ -14,8 +14,9 @@
   - [🎒 Inventario y 🏪 Tienda](#-inventario-y--tienda)
 - [🛠️ Cómo Ejecutar el Proyecto](#️-cómo-ejecutar-el-proyecto)
 - [📂 Arquitectura del Proyecto](#-arquitectura-del-proyecto)
-- [🎓 Mapeo de Conceptos por Semana (S1 - S5)](#-mapeo-de-conceptos-por-semana-s1---s5)
-- [🔮 Notas para la Semana 6: Interfaces y Polimorfismo](#-notas-para-la-semana-6-interfaces-y-polimorfismo)
+- [🎓 Mapeo de Conceptos por Semana (S1 - S6)](#-mapeo-de-conceptos-por-semana-s1---s6)
+- [✅ Semana 6 Implementada: Interfaces y Polimorfismo](#-semana-6-implementada-interfaces-y-polimorfismo)
+- [🔮 Notas para la Semana 7: Concurrencia con Goroutines y Canales](#-notas-para-la-semana-7-concurrencia-con-goroutines-y-canales)
 
 ---
 
@@ -116,20 +117,21 @@ rpg-project/
 ├── README.md            # Guía completa del proyecto
 ├── main.go              # Punto de entrada, creación de personaje y Game Loop
 ├── models/              # Modelos de datos y estado
+│   ├── interfaces.go    # [Semana 6] Interfaces Combatant y Usable + funciones polimórficas
 │   ├── elements.go      # Sistema y matriz de efectividad elemental
 │   ├── spell.go         # Struct Spell y constructores
-│   ├── item.go          # Struct Item, catálogo y efectos especiales
+│   ├── item.go          # Struct Item, catálogo, efectos y método Use() (Usable)
 │   ├── enemy.go         # Struct Enemy y catálogo/bestiario
 │   └── character.go     # Struct Character (héroe), getters/setters e inventario
 └── game/                # Lógica de juego
-    ├── combat.go        # Sistema de combate por turnos y acciones
+    ├── combat.go        # [Semana 6] Sistema de combate polimórfico con Combatant
     ├── inventory.go     # Interfaz interactiva de la mochila
     └── shop.go          # Sistema de compra y venta en tienda
 ```
 
 ---
 
-## 🎓 Mapeo de Conceptos por Semana (S1 - S5)
+## 🎓 Mapeo de Conceptos por Semana (S1 - S6)
 
 ### **UNIDAD 1: Programación con Go**
 - **Semana 1 (Sintaxis, Condicionales, Bucles)**:
@@ -155,47 +157,115 @@ rpg-project/
 - **Semana 5 (Encapsulación y Manejo de Errores)**:
   - Encapsulación: Atributos privados no exportados (`hp`, `mp`, `gold`, `attack`).
   - Métodos Getters (`Name()`, `HP()`, `Gold()`).
-  - Manejo de errores idiomático retornando `error` en `SpendGold()`, `SpendMP()` y `EquipWeapon()`.
+  - Manejo de errores idomático retornando `error` en `SpendGold()`, `SpendMP()` y `EquipWeapon()`.
+- **Semana 6 (Interfaces y Polimorfismo)** — ver sección siguiente.
 
 ---
 
-## 🔮 Notas para la Semana 6: Interfaces y Polimorfismo
+---
 
-Cuando el curso avance a la **Semana 6 (Interfaces y Polimorfismo)**, este proyecto está preparado para ser refactorizado y evolucionar con los siguientes cambios:
+## ✅ Semana 6 Implementada: Interfaces y Polimorfismo
 
-### 1. Definición de la Interfaz `Combatant`
-Actualmente, `Character` y `Enemy` son structs independientes con métodos similares. En la Semana 6 se creará una interfaz común:
+La actualización de la Semana 6 introdujo los siguientes cambios concretos en GoQuest:
+
+### 1. Interfaz `Combatant` — `models/interfaces.go`
+`Character` y `Enemy` implementan la misma interfaz de forma implícita (duck typing):
 
 ```go
 type Combatant interface {
     Name() string
+    Element() string
     HP() int
     MaxHP() int
-    TakeDamage(amount int)
-    IsAlive() bool
     Attack() int
     Defense() int
+    IsAlive() bool
+    TakeDamage(amount int)
+    StatusString() string
 }
 ```
 
-### 2. Polimorfismo en el Sistema de Combate
-El motor de combate en `game/combat.go` podrá recibir cualquier entidad que implemente `Combatant`, eliminando código duplicado entre jugador y enemigos:
-
+**Verificación en tiempo de compilación**: El código incluye aserciones de tipo en blanco que garantizan que ambas structs implementen el contrato:
 ```go
-func ApplyDamage(attacker, defender Combatant, baseDamage int) {
-    // Polimorfismo: Funciona indistintamente para Héroe o Enemigo
-    rawDamage := baseDamage - defender.Defense()
-    defender.TakeDamage(rawDamage)
-}
+var _ Combatant = (*Character)(nil)
+var _ Combatant = (*Enemy)(nil)
 ```
 
-### 3. Interfaz `Usable` para Ítems y Consumibles
-Reemplazar la verificación manual `IsConsumable()` por una interfaz `Usable`:
-
+### 2. Interfaz `Usable` — `models/interfaces.go`
+Cualquier objeto que pueda usarse sobre un personaje implementa `Usable`:
 ```go
 type Usable interface {
-    Use(target *models.Character) string
+    Name() string
+    Use(target *Character) string
+}
+```
+`Item` implementa `Usable` a través del método `Use()` añadido en `models/item.go`.
+
+### 3. Funciones Polimórficas — `models/interfaces.go`
+- **`ApplyDamage(attackerElement string, attackPower int, defender Combatant)`**: Calcula y aplica daño a cualquier `Combatant`, sin importar si es el héroe o un enemigo.
+- **`PrintCombatStatus(c Combatant)`**: Muestra una barra visual de vida para cualquier `Combatant`.
+
+### 4. Motor de Combate Refactorizado — `game/combat.go`
+- `enemyTurn(attacker, defender Combatant)` ahora recibe interfaces, no tipos concretos.
+- `executePhysicalAttack` y `executeSpellAttack` delegan el cálculo a `models.ApplyDamage`.
+- Las barras de HP se muestran con `models.PrintCombatStatus` tanto para el héroe como para el enemigo.
+
+---
+
+## 🔮 Notas para la Semana 7: Concurrencia con Goroutines y Canales
+
+Cuando el curso avance a la **Semana 7 (Concurrencia: Goroutines y Canales)**, GoQuest puede extenderse con las siguientes ideas, demostrando cómo la concurrencia mejora la experiencia del juego:
+
+### 1. Animación de Carga Concurrente con Goroutines
+Al explorar o iniciar el juego, mostrar una animación de "cargando mazmorra" mientras se genera el enemigo en paralelo:
+
+```go
+// goroutine: ejecuta la generación del enemigo de forma concurrente
+func spawnEnemyConcurrent(level int) <-chan *models.Enemy {
+    ch := make(chan *models.Enemy)
+    go func() {
+        // Simula proceso pesado (ej: generación aleatoria compleja)
+        enemy := models.GetRandomEnemy(level)
+        ch <- enemy  // envía el resultado por el canal
+    }()
+    return ch  // retorna el canal para que main reciba el resultado
 }
 ```
 
-Esto permitirá agregar nuevos tipos de ítems (pergaminos, trampas, elixires especiales) mediante el patrón polimórfico sin modificar el código del inventario.
+### 2. Sistema de Eventos de Combate con Canales
+Usar canales (`chan string`) para transmitir eventos del combate (ataques, efectos, nivel) a un sistema de log separado que se ejecuta en su propia goroutine:
+
+```go
+type CombatEvent struct {
+    Turn    int
+    Actor   string
+    Message string
+}
+
+// Canal de eventos: el motor de combate envía, el logger recibe
+func combatLogger(events <-chan CombatEvent, done chan<- bool) {
+    go func() {
+        for event := range events {
+            // registrar o mostrar eventos
+            fmt.Printf("[Turno %d] %s: %s\n", event.Turn, event.Actor, event.Message)
+        }
+        done <- true
+    }()
+}
+```
+
+### 3. Timer de Turno Concurrente (Modo Drástico)
+Implementar un temporizador en una goroutine separada que presione huir automáticamente si el jugador no elige en X segundos, usando `select` con un canal de tiempo:
+
+```go
+select {
+case choice := <-playerInput:  // el jugador eligió a tiempo
+    executeAction(choice)
+case <-time.After(15 * time.Second):  // tiempo agotado
+    fmt.Println("⏰ ¡Se acabó el tiempo! El enemigo ataca.")
+    enemyTurn(enemy, player)
+}
+```
+
+### 4. Sincronización con `sync.WaitGroup`
+Si en el futuro se crean combates por oleadas (múltiples enemigos), un `WaitGroup` puede esperar a que terminen los cálculos paralelos de IA enemiga antes de resolver el turno.
