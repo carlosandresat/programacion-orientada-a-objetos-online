@@ -1,0 +1,304 @@
+package models
+
+import (
+	"errors"
+	"fmt"
+)
+
+// Character representa al héroe controlado por el jugador (Semana 4 Structs)
+type Character struct {
+	name      string // Campos privados / no exportados (Semana 5 Encapsulación)
+	class     string
+	level     int
+	xp        int
+	xpToNext  int
+	hp        int
+	maxHP     int
+	mp        int
+	maxMP     int
+	attack    int
+	defense   int
+	gold      int
+	weapon    *Item   // Struct Composition (Semana 4)
+	armor     *Item   // Struct Composition
+	bag       []Item  // Slice de Structs (Semana 3 & 4)
+	spells    []Spell // Slice de Structs (Semana 3 & 4)
+}
+
+// Constructor NewCharacter instancía un héroe según su clase elegida
+func NewCharacter(name, class string) *Character {
+	c := &Character{
+		name:     name,
+		class:    class,
+		level:    1,
+		xp:       0,
+		xpToNext: 100,
+		bag:      make([]Item, 0),
+		spells:   make([]Spell, 0),
+	}
+
+	// Configuración inicial de atributos según clase mediante switch (Semana 1)
+	switch class {
+	case "Warrior":
+		c.hp = 120
+		c.maxHP = 120
+		c.mp = 30
+		c.maxMP = 30
+		c.attack = 18
+		c.defense = 8
+		c.gold = 50
+		
+		// Equipamiento inicial
+		starterWeapon := NewItem("Espada Corta de Hierro", CategoryWeapon, 10, 30)
+		starterArmor := NewItem("Armadura de Cuero", CategoryArmor, 5, 40)
+		c.weapon = &starterWeapon
+		c.armor = &starterArmor
+
+		// Hechizo inicial
+		c.LearnSpell(NewSpell("Grito de Guerra", ElementNone, "Buff", 6, 8))
+
+	case "Mage":
+		c.hp = 75
+		c.maxHP = 75
+		c.mp = 90
+		c.maxMP = 90
+		c.attack = 8
+		c.defense = 3
+		c.gold = 75
+
+		// Equipamiento inicial
+		starterWeapon := NewElementalWeapon("Varita de Aprendiz", 5, 40, ElementNone, EffectBoostMagic, 10)
+		starterArmor := NewItem("Túnica Básica", CategoryArmor, 2, 20)
+		c.weapon = &starterWeapon
+		c.armor = &starterArmor
+
+		// Hechizos iniciales
+		c.LearnSpell(NewSpell("Bola de Fuego", ElementFire, "Damage", 8, 35))
+		c.LearnSpell(NewSpell("Ráfaga de Hielo", ElementWater, "Damage", 6, 25))
+
+	case "Rogue":
+		c.hp = 95
+		c.maxHP = 95
+		c.mp = 55
+		c.maxMP = 55
+		c.attack = 15
+		c.defense = 5
+		c.gold = 60
+
+		// Equipamiento inicial
+		starterWeapon := NewElementalWeapon("Dagas Gemelas", 12, 45, ElementWind, EffectDrainMP, 3)
+		starterArmor := NewItem("Chaqueta Reforzada", CategoryArmor, 4, 35)
+		c.weapon = &starterWeapon
+		c.armor = &starterArmor
+
+		// Hechizo inicial
+		c.LearnSpell(NewSpell("Golpe Sombrío", ElementDark, "Damage", 7, 30))
+
+	default:
+		// Clase genérica
+		c.hp = 100
+		c.maxHP = 100
+		c.mp = 50
+		c.maxMP = 50
+		c.attack = 12
+		c.defense = 5
+		c.gold = 50
+	}
+
+	// Curación y consommables iniciales
+	c.AddToBag(NewItem("Poción de Vida", CategoryConsumable, 30, 20))
+	c.AddToBag(NewItem("Poción de Vida", CategoryConsumable, 30, 20))
+	c.LearnSpell(NewSpell("Curación Menor", ElementNone, "Heal", 8, 30))
+
+	return c
+}
+
+// Getters (Semana 5 Encapsulación)
+func (c *Character) Name() string     { return c.name }
+func (c *Character) Class() string    { return c.class }
+func (c *Character) Level() int    { return c.level }
+func (c *Character) XP() int       { return c.xp }
+func (c *Character) XPToNext() int { return c.xpToNext }
+func (c *Character) HP() int       { return c.hp }
+func (c *Character) MaxHP() int    { return c.maxHP }
+func (c *Character) MP() int       { return c.mp }
+func (c *Character) MaxMP() int    { return c.maxMP }
+func (c *Character) BaseAttack() int { return c.attack }
+func (c *Character) BaseDefense() int { return c.defense }
+func (c *Character) Gold() int     { return c.gold }
+func (c *Character) Weapon() *Item { return c.weapon }
+func (c *Character) Armor() *Item  { return c.armor }
+func (c *Character) Bag() []Item   { return c.bag }
+func (c *Character) Spells() []Spell { return c.spells }
+func (c *Character) IsAlive() bool { return c.hp > 0 }
+
+// EffectiveAttack calcula el ataque total sumando el arma equipada
+func (c *Character) EffectiveAttack() int {
+	atk := c.attack
+	if c.weapon != nil {
+		atk += c.weapon.ValueInt()
+	}
+	return atk
+}
+
+// EffectiveDefense calcula la defensa total sumando la armadura equipada
+func (c *Character) EffectiveDefense() int {
+	def := c.defense
+	if c.armor != nil {
+		def += c.armor.ValueInt()
+	}
+	return def
+}
+
+// MagicPower Bonus calculada según arma y armadura equipadas
+func (c *Character) MagicPowerBonus() int {
+	bonus := 0
+	if c.weapon != nil && c.weapon.EffectType() == EffectBoostMagic {
+		bonus += c.weapon.EffectValue()
+	}
+	if c.armor != nil && c.armor.EffectType() == EffectBoostMagic {
+		bonus += c.armor.EffectValue()
+	}
+	return bonus
+}
+
+// Setters y Métodos de Modificación con Validación y Manejo de Errores (Semana 5)
+
+func (c *Character) Heal(amount int) {
+	c.hp += amount
+	if c.hp > c.maxHP {
+		c.hp = c.maxHP
+	}
+}
+
+func (c *Character) RestoreMP(amount int) {
+	c.mp += amount
+	if c.mp > c.maxMP {
+		c.mp = c.maxMP
+	}
+}
+
+func (c *Character) SpendMP(amount int) error {
+	if c.mp < amount {
+		return errors.New("¡Maná insuficiente para lanzar el hechizo!")
+	}
+	c.mp -= amount
+	return nil
+}
+
+func (c *Character) SpendGold(amount int) error {
+	if c.gold < amount {
+		return errors.New("¡Oro insuficiente para realizar la compra!")
+	}
+	c.gold -= amount
+	return nil
+}
+
+func (c *Character) AddGold(amount int) {
+	c.gold += amount
+}
+
+func (c *Character) TakeDamage(amount int) {
+	c.hp -= amount
+	if c.hp < 0 {
+		c.hp = 0
+	}
+}
+
+// Equipamiento (Validaciones Semana 5)
+func (c *Character) EquipWeapon(item *Item) error {
+	if item == nil || !item.IsWeapon() {
+		return errors.New("el objeto seleccionado no es un arma válida")
+	}
+
+	// Si ya tiene arma equipada, se regresa a la mochila
+	if c.weapon != nil {
+		c.bag = append(c.bag, *c.weapon)
+	}
+
+	c.weapon = item
+	return nil
+}
+
+func (c *Character) EquipArmor(item *Item) error {
+	if item == nil || !item.IsArmor() {
+		return errors.New("el objeto seleccionado no es una armadura válida")
+	}
+
+	// Si ya tiene armadura equipada, se regresa a la mochila
+	if c.armor != nil {
+		c.bag = append(c.bag, *c.armor)
+	}
+
+	c.armor = item
+	return nil
+}
+
+// Gestión de Inventario (Slices Semana 3)
+func (c *Character) AddToBag(item Item) {
+	c.bag = append(c.bag, item)
+}
+
+func (c *Character) RemoveFromBag(index int) (Item, error) {
+	if index < 0 || index >= len(c.bag) {
+		return Item{}, errors.New("índice de inventario fuera de rango")
+	}
+
+	item := c.bag[index]
+	// Eliminación de un elemento en un slice (Semana 3)
+	c.bag = append(c.bag[:index], c.bag[index+1:]...)
+	return item, nil
+}
+
+func (c *Character) LearnSpell(spell Spell) {
+	c.spells = append(c.spells, spell)
+}
+
+// GainXP suma experiencia y gestiona el aumento de nivel (Level Up)
+func (c *Character) GainXP(amount int) bool {
+	c.xp += amount
+	if c.xp >= c.xpToNext {
+		c.levelUp()
+		return true
+	}
+	return false
+}
+
+func (c *Character) levelUp() {
+	c.level++
+	c.xp -= c.xpToNext
+	c.xpToNext = int(float64(c.xpToNext) * 1.5)
+
+	// Incrementos de atributos
+	c.maxHP += 20
+	c.hp = c.maxHP
+	c.maxMP += 15
+	c.mp = c.maxMP
+	c.attack += 4
+	c.defense += 2
+}
+
+// StatusString devuelve un resumen detallado del personaje
+func (c *Character) StatusString() string {
+	weaponName := "Ninguna"
+	if c.weapon != nil {
+		weaponName = c.weapon.Name()
+	}
+	armorName := "Ninguna"
+	if c.armor != nil {
+		armorName = c.armor.Name()
+	}
+
+	return fmt.Sprintf(
+		"🛡️ HEROE: %s (Clase: %s | Nivel: %d)\n"+
+			"❤️  Vida: %d/%d  | 🧪 Maná: %d/%d\n"+
+			"⚔️  Ataque: %d (Base: %d) | 🛡️ Defensa: %d (Base: %d)\n"+
+			"✨ Bonificación Mágica: +%d | 💰 Oro: %d | ⭐ XP: %d/%d\n"+
+			"🗡️ Arma: %s | 🛡️ Armadura: %s",
+		c.name, c.class, c.level,
+		c.hp, c.maxHP, c.mp, c.maxMP,
+		c.EffectiveAttack(), c.attack, c.EffectiveDefense(), c.defense,
+		c.MagicPowerBonus(), c.gold, c.xp, c.xpToNext,
+		weaponName, armorName,
+	)
+}
