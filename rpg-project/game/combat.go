@@ -13,14 +13,22 @@ func StartCombat(player *models.Character, enemy *models.Enemy) bool {
 	fmt.Printf("¡Te enfrentas a: %s!\n", enemy.StatusString())
 	fmt.Println("=======================================================")
 
+	// Presentación del combate con barras de vida visuales (polimorfismo - Semana 6)
+	// PrintCombatStatus acepta cualquier Combatant: Character o Enemy
+	fmt.Println("\n--- ESTADO INICIAL ---")
+	models.PrintCombatStatus(player)
+	models.PrintCombatStatus(enemy)
+	fmt.Println("-------------------------------------------------------")
 	turn := 1
 
 	for player.IsAlive() && enemy.IsAlive() {
 		fmt.Printf("\n--- TURNO %d ---\n", turn)
-		fmt.Printf("❤️  %s HP: %d/%d | MP: %d/%d\n", player.Name(), player.HP(), player.MaxHP(), player.MP(), player.MaxMP())
-		fmt.Printf("👾 %s HP: %d/%d [%s]\n", enemy.Name(), enemy.HP(), enemy.MaxHP(), enemy.Element())
+		
+		// Mostrar barras de vida usando la función polimórfica (Semana 6 — Combatant)
+		models.PrintCombatStatus(player)
+		models.PrintCombatStatus(enemy)
+		fmt.Printf("🦵 Maná: %d/%d\n", player.MP(), player.MaxMP())
 		fmt.Println("-------------------------------------------------------")
-		fmt.Println("1. ⚔️  Atacar con Arma")
 		fmt.Println("2. 🔮 Lanzar Hechizo")
 		fmt.Println("3. 🧪 Usar Consumible de Mochila")
 		fmt.Println("4. 🗡️  Cambiar Arma Equipada")
@@ -88,8 +96,8 @@ func StartCombat(player *models.Character, enemy *models.Enemy) bool {
 			return true
 		}
 
-		// TURNO DEL ENEMIGO
-		enemyTurn(player, enemy)
+		// TURNO DEL ENEMIGO (Semana 6: pasa Combatants, no tipos concretos)
+		enemyTurn(enemy, player)
 
 		// Verificar si el jugador fue derrotado
 		if !player.IsAlive() {
@@ -103,7 +111,7 @@ func StartCombat(player *models.Character, enemy *models.Enemy) bool {
 	return player.IsAlive()
 }
 
-// executePhysicalAttack ejecuta el ataque físico del héroe considerando elemento y efectos de arma
+// executePhysicalAttack ejecuta el ataque físico del héroe usando ApplyDamage polimórfico
 func executePhysicalAttack(player *models.Character, enemy *models.Enemy) bool {
 	weapon := player.Weapon()
 	weaponElement := models.ElementNone
@@ -111,25 +119,14 @@ func executePhysicalAttack(player *models.Character, enemy *models.Enemy) bool {
 		weaponElement = weapon.Element()
 	}
 
-	// Daño base = Ataque efectivo - Defensa enemiga
-	baseDamage := player.EffectiveAttack() - enemy.Defense()
-	if baseDamage < 1 {
-		baseDamage = 1
-	}
-
 	// Factor de variabilidad aleatoria (+- 15%)
 	variance := 0.85 + (rand.Float64() * 0.30)
-	rawDamage := int(float64(baseDamage) * variance)
+	attackPower := int(float64(player.EffectiveAttack()) * variance)
 
-	// Cálculo del multiplicador elemental (Semana 3 Maps)
-	elemMod := models.GetElementalModifier(weaponElement, enemy.Element())
-	finalDamage := int(float64(rawDamage) * elemMod)
-
-	enemy.TakeDamage(finalDamage)
+	// ApplyDamage es una función polimórfica: recibe Combatant, no *Enemy (Semana 6)
+	finalDamage, elemMsg := models.ApplyDamage(weaponElement, attackPower, enemy)
 
 	fmt.Printf("\n⚔️ Atacas a %s causando %d puntos de daño físico.\n", enemy.Name(), finalDamage)
-
-	elemMsg := models.GetElementalMessage(elemMod)
 	if elemMsg != "" {
 		fmt.Println("  ", elemMsg)
 	}
@@ -202,19 +199,12 @@ func executeSpellAttack(player *models.Character, enemy *models.Enemy) bool {
 	switch selectedSpell.SpellType() {
 	case "Damage":
 		magicBonus := player.MagicPowerBonus()
-		basePower := selectedSpell.Power() + magicBonus
-		baseDamage := basePower - (enemy.Defense() / 2)
-		if baseDamage < 1 {
-			baseDamage = 1
-		}
-
-		elemMod := models.GetElementalModifier(selectedSpell.Element(), enemy.Element())
-		finalDamage := int(float64(baseDamage) * elemMod)
-
-		enemy.TakeDamage(finalDamage)
+		attackPower := selectedSpell.Power() + magicBonus
+		
+		// ApplyDamage polimórfico: el hechizo ataca al Combatant enemigo (Semana 6)
+		finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, enemy)
+		
 		fmt.Printf("🔮 ¡Lanzas %s! Infliges %d puntos de daño mágico a %s.\n", selectedSpell.Name(), finalDamage, enemy.Name())
-
-		elemMsg := models.GetElementalMessage(elemMod)
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
@@ -311,7 +301,7 @@ func executeSwapWeapon(player *models.Character) bool {
 			player.AddToBag(item)
 			return false
 		}
-		fmt.Printf("🗡️ ¡Cambiaste tu equipamiento! Ahora blrandes: %s\n", item.Name())
+		fmt.Printf("🗡️ ¡Cambiaste tu equipamiento! Ahora blanches: %s\n", item.Name())
 		return true
 	}
 
@@ -363,18 +353,15 @@ func executeSwapArmor(player *models.Character) bool {
 	return false
 }
 
-// enemyTurn ejecuta la IA simple del enemigo en su turno
-func enemyTurn(player *models.Character, enemy *models.Enemy) {
-	fmt.Printf("\n👾 Turno de %s...\n", enemy.Name())
+// enemyTurn demuestra polimorfismo (Semana 6): recibe Combatant en lugar de tipos concretos.
+// La misma función podría manejar cualquier tipo de enemigo sin modificar el código.
+func enemyTurn(attacker models.Combatant, defender models.Combatant) {
+	fmt.Printf("\n👾 Turno de %s...\n", attacker.Name())
 
-	baseDamage := enemy.Attack() - player.EffectiveDefense()
-	if baseDamage < 1 {
-		baseDamage = 1
-	}
-
+	// ApplyDamage polimórfico: los tipos reales no importan, solo el contrato Combatant
 	variance := 0.85 + (rand.Float64() * 0.30)
-	finalDamage := int(float64(baseDamage) * variance)
+	attackPower := int(float64(attacker.Attack()) * variance)
+	finalDamage, _ := models.ApplyDamage(attacker.Element(), attackPower, defender)
 
-	player.TakeDamage(finalDamage)
-	fmt.Printf("💥 %s te ataca e inflige %d puntos de daño.\n", enemy.Name(), finalDamage)
+	fmt.Printf("💥 %s te ataca e inflige %d puntos de daño.\n", attacker.Name(), finalDamage)
 }
