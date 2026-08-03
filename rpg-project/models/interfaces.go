@@ -1,0 +1,94 @@
+package models
+
+import "fmt"
+
+// ==================================================
+// INTERFACES (Semana 6 — Interfaces y Polimorfismo)
+// ==================================================
+
+// Combatant define el contrato que debe cumplir cualquier entidad que participe en combate.
+// Tanto Character como Enemy implementan esta interfaz implícitamente (duck typing en Go).
+// Esto permite tratar al héroe y a los enemigos de forma uniforme en el motor de combate.
+//
+// En Go, una interfaz se implementa simplemente teniendo los métodos correctos —
+// no se necesita declarar explícitamente "implements Combatant".
+type Combatant interface {
+	// --- Información básica ---
+	Name() string
+	Element() string
+	HP() int
+	MaxHP() int
+	Attack() int
+	Defense() int
+	IsAlive() bool
+
+	// --- Acciones en combate ---
+	TakeDamage(amount int)
+	StatusString() string
+}
+
+// Usable define el contrato para cualquier objeto que pueda ser utilizado sobre un Character.
+// Esto aplica el polimorfismo: una Poción, un Elixir, un Pergamino o cualquier futuro
+// tipo de consumible puede ser usado a través de la misma interfaz.
+type Usable interface {
+	Name() string
+	// Use aplica el efecto del objeto sobre el objetivo y retorna un mensaje descriptivo.
+	Use(target *Character) string
+}
+
+// ==================================================
+// VERIFICACIÓN DE IMPLEMENTACIÓN EN TIEMPO DE COMPILACIÓN
+// ==================================================
+// Estas líneas asignan nil del tipo concreto a la interfaz.
+// Si Character o Enemy no implementan todos los métodos de Combatant, el código
+// no compilará — una técnica idiomática en Go para garantizar contratos.
+var _ Combatant = (*Character)(nil)
+var _ Combatant = (*Enemy)(nil)
+var _ Usable = (*Item)(nil)
+
+// ==================================================
+// FUNCIONES POLIMÓRFICAS QUE RECIBEN LA INTERFAZ
+// ==================================================
+
+// ApplyDamage calcula y aplica daño entre cualquier par de Combatants.
+// Gracias al polimorfismo, funciona si el atacante es el héroe o un enemigo.
+// El sistema elemental se aplica automáticamente según el elemento del atacante.
+func ApplyDamage(attackerElement string, attackPower int, defender Combatant) (int, string) {
+	baseDamage := attackPower - defender.Defense()
+	if baseDamage < 1 {
+		baseDamage = 1
+	}
+
+	// Cálculo del modificador elemental usando la tabla de Semana 3
+	modifier := GetElementalModifier(attackerElement, defender.Element())
+	finalDamage := int(float64(baseDamage) * modifier)
+
+	defender.TakeDamage(finalDamage)
+
+	msg := GetElementalMessage(modifier)
+	return finalDamage, msg
+}
+
+// PrintCombatStatus imprime el estado de combate de cualquier Combatant.
+// Demuestra que una sola función puede recibir al héroe o al enemigo sin distinción.
+func PrintCombatStatus(c Combatant) {
+	bar := buildHPBar(c.HP(), c.MaxHP())
+	fmt.Printf("  %-25s HP: [%s] %d/%d\n", c.Name(), bar, c.HP(), c.MaxHP())
+}
+
+// buildHPBar construye una barra visual de vida (helper no exportado)
+func buildHPBar(current, max int) string {
+	if max == 0 {
+		return "----------"
+	}
+	filled := (current * 10) / max
+	bar := ""
+	for i := 0; i < 10; i++ {
+		if i < filled {
+			bar += "█"
+		} else {
+			bar += "░"
+		}
+	}
+	return bar
+}

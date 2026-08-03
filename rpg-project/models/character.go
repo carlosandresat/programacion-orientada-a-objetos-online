@@ -123,8 +123,19 @@ func (c *Character) HP() int       { return c.hp }
 func (c *Character) MaxHP() int    { return c.maxHP }
 func (c *Character) MP() int       { return c.mp }
 func (c *Character) MaxMP() int    { return c.maxMP }
-func (c *Character) BaseAttack() int { return c.attack }
+
+// Element implementa la interfaz Combatant (Semana 6).
+// Los héroes no tienen elemento propio, pero la interfaz lo requiere.
+func (c *Character) Element() string { return ElementNone }
+
+// Attack y Defense implementan Combatant devolviendo los valores efectivos (con equipo)
+func (c *Character) Attack() int  { return c.EffectiveAttack() }
+func (c *Character) Defense() int { return c.EffectiveDefense() }
+
+// BaseAttack / BaseDefense exponen los valores sin contar el equipo
+func (c *Character) BaseAttack() int  { return c.attack }
 func (c *Character) BaseDefense() int { return c.defense }
+
 func (c *Character) Gold() int     { return c.gold }
 func (c *Character) Weapon() *Item { return c.weapon }
 func (c *Character) Armor() *Item  { return c.armor }

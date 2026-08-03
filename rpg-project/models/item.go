@@ -112,6 +112,25 @@ func (i Item) Description() string {
 	}
 }
 
+// Use implementa la interfaz Usable (Semana 6 — Polimorfismo).
+// Aplica el efecto del ítem sobre el personaje objetivo y retorna un mensaje descriptivo.
+// Solo los Consumibles tienen un efecto real; armas/armaduras devuelven un mensaje neutro.
+func (i *Item) Use(target *Character) string {
+	if !i.IsConsumable() {
+		return fmt.Sprintf("❌ [%s] no puede usarse directamente. Equipa este objeto desde el inventario.", i.name)
+	}
+	switch {
+	case i.name == "Elixir de Maná" || i.name == "Gran Elixir Maná":
+		// Consumibles de Maná
+		target.RestoreMP(i.value)
+		return fmt.Sprintf("🧹 ¡Usaste %s! Restauraste %d puntos de Maná.", i.name, i.value)
+	default:
+		// Consumibles de Vida (comportamiento por defecto)
+		target.Heal(i.value)
+		return fmt.Sprintf("✨ ¡Usaste %s! Restauraste %d puntos de Vida.", i.name, i.value)
+	}
+}
+
 // Catálogo de Ítems Disponibles en la Tienda (Slice de Structs - Semana 3 y 4)
 func GetShopCatalog() []Item {
 	return []Item{
@@ -127,7 +146,8 @@ func GetShopCatalog() []Item {
 		// Armaduras
 		NewItem("Armadura de Cuero", CategoryArmor, 5, 40),
 		NewItem("Malla de Hierro", CategoryArmor, 10, 100),
-		NewElementalWeapon("Túnica de Mago", 3, 130, ElementNone, EffectBoostMagic, 8), // Usamos helper para armadura mágica
+		// Túnica de Mago: armadura con bonificación mágica (se crea con campos manuales)
+		{name: "Túnica de Mago", category: CategoryArmor, value: 3, price: 130, element: ElementNone, effectType: EffectBoostMagic, effectValue: 8},
 		NewItem("Escamas de Dragón", CategoryArmor, 15, 250),
 
 		// Consumibles
