@@ -17,11 +17,12 @@ type Enemy struct {
 	xpReward   int
 
 	statusEffects []StatusEffect // Efectos de estado activos (Ampliación Pre-Semana 7)
+	moves         []EnemyMove    // Poderes especiales y ataques disponibles (Ampliación Pre-Semana 7)
 }
 
-// Constructor de Enemigo
-func NewEnemy(name, element string, level, baseHP, baseAttack, baseDefense, gold, xp int) *Enemy {
-	// Escalamiento por nivel (Semana 1 Condicionales / Cálculos)
+// newEnemyBase aplica el escalamiento por nivel compartido por enemigos comunes y jefes
+// (Semana 1 Condicionales / Cálculos)
+func newEnemyBase(name, element string, level, baseHP, baseAttack, baseDefense, gold, xp int) *Enemy {
 	multiplier := 1.0 + (float64(level-1) * 0.3)
 	scaledHP := int(float64(baseHP) * multiplier)
 
@@ -35,6 +36,13 @@ func NewEnemy(name, element string, level, baseHP, baseAttack, baseDefense, gold
 		goldReward: int(float64(gold) * multiplier),
 		xpReward:   int(float64(xp) * multiplier),
 	}
+}
+
+// Constructor de Enemigo común, con su moveset de poderes especiales
+func NewEnemy(name, element string, level, baseHP, baseAttack, baseDefense, gold, xp int, moves ...EnemyMove) *Enemy {
+	e := newEnemyBase(name, element, level, baseHP, baseAttack, baseDefense, gold, xp)
+	e.moves = moves
+	return e
 }
 
 // Getters (Semana 5 Encapsulación)
@@ -94,6 +102,19 @@ func (e *Enemy) HasStatus(kind string) bool {
 	return hasStatusKind(e.statusEffects, kind)
 }
 
+// Poderes Especiales y Ataques (Ampliación Pre-Semana 7)
+
+// Moves devuelve el moveset completo del enemigo
+func (e *Enemy) Moves() []EnemyMove {
+	return e.moves
+}
+
+// ChooseMove selecciona al azar (ponderado por peso) el movimiento que el enemigo
+// usará en su turno, de entre su ataque físico básico y sus poderes especiales.
+func (e *Enemy) ChooseMove() EnemyMove {
+	return chooseWeightedMove(e.moves)
+}
+
 // StatusString muestra información básica del enemigo
 func (e *Enemy) StatusString() string {
 	return fmt.Sprintf("👾 %s [%s] | HP: %d/%d | ATK: %d | DEF: %d",
@@ -101,43 +122,66 @@ func (e *Enemy) StatusString() string {
 }
 
 // Map de Constructores de Enemigos (Demostración de Funciones como Valores - Semana 2 y Maps - Semana 3)
+// Cada enemigo define su propio moveset: un ataque físico básico (mayor peso) combinado
+// con 1-2 poderes especiales (daño mágico elemental, auto-buff o debuff al jugador).
 var EnemyBestiary = map[string]func(int) *Enemy{
 	"Goblin": func(lvl int) *Enemy {
-		return NewEnemy("Goblin del Bosque", ElementEarth, lvl, 45, 12, 3, 20, 35)
+		return NewEnemy("Goblin del Bosque", ElementEarth, lvl, 45, 12, 3, 20, 35,
+			NewAttackMove("Mordisco", MoveKindPhysical, ElementNone, 0, 70),
+			NewAttackMove("Lanza Piedras", MoveKindMagic, ElementEarth, 6, 30),
+		)
 	},
 	"Esqueleto": func(lvl int) *Enemy {
-		return NewEnemy("Esqueleto Guerrero", ElementDark, lvl, 55, 15, 5, 25, 45)
+		return NewEnemy("Esqueleto Guerrero", ElementDark, lvl, 55, 15, 5, 25, 45,
+			NewAttackMove("Tajo Óseo", MoveKindPhysical, ElementNone, 0, 65),
+			NewEffectMove("Toque Espectral", MoveKindDebuff, StatusDebuffAttack, ElementNone, 4, 3, 35),
+		)
 	},
 	"Orco": func(lvl int) *Enemy {
-		return NewEnemy("Orco Brutal", ElementNone, lvl, 85, 20, 8, 40, 65)
+		return NewEnemy("Orco Brutal", ElementNone, lvl, 85, 20, 8, 40, 65,
+			NewAttackMove("Golpe Brutal", MoveKindPhysical, ElementNone, 0, 75),
+			NewEffectMove("Grito de Guerra Orco", MoveKindBuff, StatusBuffAttack, ElementNone, 6, 3, 25),
+		)
 	},
 	"ImpFuego": func(lvl int) *Enemy {
-		return NewEnemy("Demonio de Fuego", ElementFire, lvl, 50, 18, 2, 30, 50)
+		return NewEnemy("Demonio de Fuego", ElementFire, lvl, 50, 18, 2, 30, 50,
+			NewAttackMove("Garra Ardiente", MoveKindPhysical, ElementNone, 0, 55),
+			NewAttackMove("Bola de Fuego", MoveKindMagic, ElementFire, 8, 30),
+			NewEffectMove("Quemadura", MoveKindDebuff, StatusDamageOverTime, ElementFire, 5, 3, 15),
+		)
 	},
 	"EspectroHielo": func(lvl int) *Enemy {
-		return NewEnemy("Espectro de Hielo", ElementWater, lvl, 60, 16, 6, 35, 55)
+		return NewEnemy("Espectro de Hielo", ElementWater, lvl, 60, 16, 6, 35, 55,
+			NewAttackMove("Golpe Fantasmal", MoveKindPhysical, ElementNone, 0, 60),
+			NewAttackMove("Ráfaga Helada", MoveKindMagic, ElementWater, 7, 30),
+			NewEffectMove("Escarcha Debilitante", MoveKindDebuff, StatusDebuffDefense, ElementWater, 3, 3, 10),
+		)
 	},
 	"GolemPiedra": func(lvl int) *Enemy {
-		return NewEnemy("Gólem de Piedra", ElementEarth, lvl, 110, 14, 15, 50, 80)
+		return NewEnemy("Gólem de Piedra", ElementEarth, lvl, 110, 14, 15, 50, 80,
+			NewAttackMove("Puño de Piedra", MoveKindPhysical, ElementNone, 0, 60),
+			NewEffectMove("Piel Pétrea", MoveKindBuff, StatusBuffDefense, ElementEarth, 6, 3, 40),
+		)
 	},
 	"HalconViento": func(lvl int) *Enemy {
-		return NewEnemy("Halcón de Tormenta", ElementWind, lvl, 40, 22, 4, 30, 50)
+		return NewEnemy("Halcón de Tormenta", ElementWind, lvl, 40, 22, 4, 30, 50,
+			NewAttackMove("Picotazo", MoveKindPhysical, ElementNone, 0, 55),
+			NewAttackMove("Ráfaga Cortante", MoveKindMagic, ElementWind, 8, 45),
+		)
 	},
 	"MagoOscuro": func(lvl int) *Enemy {
-		return NewEnemy("Mago Arcano Oscuro", ElementDark, lvl, 70, 25, 4, 60, 90)
-	},
-	"Dragón": func(lvl int) *Enemy {
-		return NewEnemy("Gran Dragón Carmesí", ElementFire, lvl, 180, 35, 18, 150, 200)
+		return NewEnemy("Mago Arcano Oscuro", ElementDark, lvl, 70, 25, 4, 60, 90,
+			NewAttackMove("Golpe de Báculo", MoveKindPhysical, ElementNone, 0, 40),
+			NewAttackMove("Rayo Oscuro", MoveKindMagic, ElementDark, 10, 35),
+			NewEffectMove("Maldición Debilitante", MoveKindDebuff, StatusDebuffAttack, ElementDark, 4, 3, 25),
+		)
 	},
 }
 
-// GetRandomEnemy selecciona un enemigo aleatorio según el nivel dado
+// GetRandomEnemy selecciona un enemigo común aleatorio según el nivel dado.
+// Los jefes (ver boss.go) no forman parte de este pool: aparecen mediante ShouldTriggerBoss.
 func GetRandomEnemy(playerLevel int) *Enemy {
 	keys := []string{"Goblin", "Esqueleto", "Orco", "ImpFuego", "EspectroHielo", "GolemPiedra", "HalconViento", "MagoOscuro"}
-	if playerLevel >= 3 {
-		keys = append(keys, "Dragón")
-	}
-
 	selectedKey := keys[rand.Intn(len(keys))]
 	return EnemyBestiary[selectedKey](playerLevel)
 }

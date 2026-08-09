@@ -352,15 +352,40 @@ func executeSwapArmor(player *models.Character) bool {
 	return false
 }
 
-// enemyTurn demuestra polimorfismo (Semana 6): recibe Combatant en lugar de tipos concretos.
-// La misma función podría manejar cualquier tipo de enemigo sin modificar el código.
-func enemyTurn(attacker models.Combatant, defender models.Combatant) {
-	fmt.Printf("\n👾 Turno de %s...\n", attacker.Name())
+// enemyTurn ejecuta el turno de IA de un enemigo: elige uno de sus movimientos (ataque
+// físico, ataque mágico elemental, auto-buff o debuff al jugador) según su peso relativo.
+// A diferencia del resto del motor de combate, aquí se usa *models.Enemy concreto en vez
+// de models.Combatant: elegir un movimiento es una capacidad específica de la IA enemiga
+// que no tiene sentido pedirle al jugador (él elige sus acciones desde el menú). El resto
+// de funciones polimórficas (ApplyDamage, PrintCombatStatus) siguen operando sobre Combatant.
+func enemyTurn(attacker *models.Enemy, defender models.Combatant) {
+	move := attacker.ChooseMove()
+	fmt.Printf("\n👾 %s usa [%s]...\n", attacker.Name(), move.Name())
 
-	// ApplyDamage polimórfico: los tipos reales no importan, solo el contrato Combatant
-	variance := 0.85 + (rand.Float64() * 0.30)
-	attackPower := int(float64(attacker.Attack()) * variance)
-	finalDamage, _ := models.ApplyDamage(attacker.Element(), attackPower, defender)
+	switch move.Kind() {
+	case models.MoveKindPhysical:
+		variance := 0.85 + (rand.Float64() * 0.30)
+		attackPower := int(float64(attacker.Attack()) * variance)
+		finalDamage, elemMsg := models.ApplyDamage(attacker.Element(), attackPower, defender)
+		fmt.Printf("💥 %s te inflige %d puntos de daño físico.\n", attacker.Name(), finalDamage)
+		if elemMsg != "" {
+			fmt.Println("  ", elemMsg)
+		}
 
-	fmt.Printf("💥 %s te ataca e inflige %d puntos de daño.\n", attacker.Name(), finalDamage)
+	case models.MoveKindMagic:
+		attackPower := attacker.Attack() + move.Power()
+		finalDamage, elemMsg := models.ApplyDamage(move.Element(), attackPower, defender)
+		fmt.Printf("💥 %s te inflige %d puntos de daño mágico.\n", attacker.Name(), finalDamage)
+		if elemMsg != "" {
+			fmt.Println("  ", elemMsg)
+		}
+
+	case models.MoveKindBuff:
+		attacker.AddStatusEffect(models.NewStatusEffect(move.Name(), move.StatusKind(), move.Element(), move.Power(), move.Duration()))
+		fmt.Printf("✨ ¡%s se refuerza con [%s]!\n", attacker.Name(), move.Name())
+
+	case models.MoveKindDebuff:
+		defender.AddStatusEffect(models.NewStatusEffect(move.Name(), move.StatusKind(), move.Element(), move.Power(), move.Duration()))
+		fmt.Printf("☠️ ¡%s te aflige con [%s]!\n", attacker.Name(), move.Name())
+	}
 }
