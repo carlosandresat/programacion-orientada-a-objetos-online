@@ -56,12 +56,16 @@ func main() {
 			clearInputBuffer()
 
 		case 5:
+			// Ver Misiones
+			game.ShowQuests(player)
+
+		case 6:
 			// Salir
 			fmt.Println("\n👋 ¡Gracias por jugar GoQuest! Hasta la próxima aventura.")
 			return
 
 		default:
-			fmt.Println("❌ Opción no válida. Elige una opción entre 1 y 5.")
+			fmt.Println("❌ Opción no válida. Elige una opción entre 1 y 6.")
 		}
 	}
 }
@@ -85,9 +89,10 @@ func printMainMenu() {
 	fmt.Println("2. 🎒 Abrir Inventario y Equipamiento")
 	fmt.Println("3. 🏪 Visitar Tienda de Ítems")
 	fmt.Println("4. 📊 Ver Estadísticas del Héroe")
-	fmt.Println("5. 🚪 Salir del Juego")
+	fmt.Println("5. 📜 Ver Misiones")
+	fmt.Println("6. 🚪 Salir del Juego")
 	fmt.Println("-------------------------------------------------------")
-	fmt.Print("Elige una opción (1-5): ")
+	fmt.Print("Elige una opción (1-6): ")
 }
 
 func createCharacter() *models.Character {

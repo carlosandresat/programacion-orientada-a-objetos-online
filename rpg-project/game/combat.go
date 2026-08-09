@@ -209,12 +209,17 @@ func reportVictory(player *models.Character, enemies []*models.Enemy) {
 	fmt.Println("🎉 ¡VICTORIA! Has derrotado a todos los enemigos.")
 
 	totalGold, totalXP := 0, 0
+	questMessages := make([]string, 0)
 	for _, e := range enemies {
 		fmt.Printf(" - %s: +%d Oro | +%d XP\n", e.Name(), e.GoldReward(), e.XPReward())
 		totalGold += e.GoldReward()
 		totalXP += e.XPReward()
+		questMessages = append(questMessages, player.UpdateQuestsOnKill(e.Name())...)
 	}
 	fmt.Printf("💰 Recompensa total: +%d Oro | ⭐ XP total: +%d\n", totalGold, totalXP)
+	for _, msg := range questMessages {
+		fmt.Println(msg)
+	}
 	fmt.Println("=======================================================")
 
 	player.AddGold(totalGold)

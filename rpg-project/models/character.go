@@ -28,6 +28,8 @@ type Character struct {
 
 	encountersSinceBoss int // Encuentros comunes desde el último jefe (Ampliación Pre-Semana 7)
 	pendingTalentPoints int // Talentos pendientes por elegir (Ampliación Pre-Semana 7)
+
+	quests []Quest // Misiones activas y completadas (Ampliación Pre-Semana 7)
 }
 
 // Talentos disponibles al subir de nivel (Ampliación Pre-Semana 7)
@@ -121,6 +123,16 @@ func NewCharacter(name, class string) *Character {
 	c.AddToBag(NewItem("Poción de Vida", CategoryConsumable, 30, 20))
 	c.AddToBag(NewItem("Poción de Vida", CategoryConsumable, 30, 20))
 	c.LearnSpell(NewSpell("Curación Menor", ElementNone, "Heal", 8, 30))
+
+	// Misiones iniciales (Ampliación Pre-Semana 7)
+	potionReward := NewItem("Poción de Vida", CategoryConsumable, 30, 20)
+	elixirReward := NewItem("Elixir de Maná", CategoryConsumable, 20, 25)
+	dragonScalesReward := NewItem("Escamas de Dragón", CategoryArmor, 15, 250)
+
+	c.AddQuest(NewQuest("Cazador de Goblins", "Derrota 3 Goblin del Bosque", "Goblin del Bosque", 3, 50, &potionReward))
+	c.AddQuest(NewQuest("Exterminador", "Derrota 5 enemigos, del tipo que sea", "", 5, 80, nil))
+	c.AddQuest(NewQuest("El Acecho del Esqueleto", "Derrota 2 Esqueleto Guerrero", "Esqueleto Guerrero", 2, 40, &elixirReward))
+	c.AddQuest(NewQuest("El Desafío del Dragón", "Derrota al Gran Dragón Carmesí", "Gran Dragón Carmesí", 1, 200, &dragonScalesReward))
 
 	return c
 }
@@ -290,6 +302,49 @@ func (c *Character) ApplyTalent(choice string) error {
 	}
 
 	c.pendingTalentPoints--
+	return nil
+}
+
+// Misiones (Ampliación Pre-Semana 7)
+
+func (c *Character) Quests() []Quest { return c.quests }
+
+func (c *Character) AddQuest(q Quest) {
+	c.quests = append(c.quests, q)
+}
+
+// UpdateQuestsOnKill actualiza el progreso de todas las misiones activas tras
+// derrotar a un enemigo, y retorna un mensaje por cada misión recién completada.
+func (c *Character) UpdateQuestsOnKill(enemyName string) []string {
+	messages := make([]string, 0)
+	for i := range c.quests {
+		if c.quests[i].recordKill(enemyName) {
+			messages = append(messages, fmt.Sprintf("🎉 ¡Misión completada: %s!", c.quests[i].Name()))
+		}
+	}
+	return messages
+}
+
+// ClaimQuestReward entrega la recompensa de una misión completada y la marca
+// como reclamada (Manejo de Errores - Semana 5).
+func (c *Character) ClaimQuestReward(index int) error {
+	if index < 0 || index >= len(c.quests) {
+		return errors.New("índice de misión fuera de rango")
+	}
+
+	quest := &c.quests[index]
+	if !quest.completed {
+		return errors.New("esta misión todavía no está completada")
+	}
+	if quest.claimed {
+		return errors.New("ya reclamaste la recompensa de esta misión")
+	}
+
+	c.AddGold(quest.rewardGold)
+	if quest.rewardItem != nil {
+		c.AddToBag(*quest.rewardItem)
+	}
+	quest.claimed = true
 	return nil
 }
 
