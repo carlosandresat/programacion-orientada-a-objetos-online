@@ -61,7 +61,6 @@ func NewElementalWeapon(name string, value, price int, element, effectType strin
 // Getters (Semana 5)
 func (i Item) Name() string        { return i.name }
 func (i Item) Category() string    { return i.category }
-func (i Item) Value() stringValue  { return i.value } // Helper name or Value() int
 func (i Item) ValueInt() int       { return i.value }
 func (i Item) Price() int         { return i.price }
 func (i Item) Element() string     { return i.element }
@@ -157,6 +156,3 @@ func GetShopCatalog() []Item {
 		NewItem("Gran Elixir Maná", CategoryConsumable, 50, 60),
 	}
 }
-
-// Custom type alias stringValue for value to prevent ambiguities if needed, or simply helper
-type stringValue = int

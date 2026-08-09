@@ -29,6 +29,7 @@ func StartCombat(player *models.Character, enemy *models.Enemy) bool {
 		models.PrintCombatStatus(enemy)
 		fmt.Printf("🦵 Maná: %d/%d\n", player.MP(), player.MaxMP())
 		fmt.Println("-------------------------------------------------------")
+		fmt.Println("1. ⚔️  Atacar con Arma")
 		fmt.Println("2. 🔮 Lanzar Hechizo")
 		fmt.Println("3. 🧪 Usar Consumible de Mochila")
 		fmt.Println("4. 🗡️  Cambiar Arma Equipada")
