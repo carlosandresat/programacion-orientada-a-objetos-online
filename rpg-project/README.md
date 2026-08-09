@@ -16,6 +16,7 @@
 - [📂 Arquitectura del Proyecto](#-arquitectura-del-proyecto)
 - [🎓 Mapeo de Conceptos por Semana (S1 - S6)](#-mapeo-de-conceptos-por-semana-s1---s6)
 - [✅ Semana 6 Implementada: Interfaces y Polimorfismo](#-semana-6-implementada-interfaces-y-polimorfismo)
+- [🆕 Ampliación de Gameplay (Pre-Semana 7)](#-ampliación-de-gameplay-pre-semana-7)
 - [🔮 Notas para la Semana 7: Concurrencia con Goroutines y Canales](#-notas-para-la-semana-7-concurrencia-con-goroutines-y-canales)
 
 ---
@@ -121,10 +122,17 @@ rpg-project/
 │   ├── elements.go      # Sistema y matriz de efectividad elemental
 │   ├── spell.go         # Struct Spell y constructores
 │   ├── item.go          # Struct Item, catálogo, efectos y método Use() (Usable)
-│   ├── enemy.go         # Struct Enemy y catálogo/bestiario
-│   └── character.go     # Struct Character (héroe), getters/setters e inventario
+│   ├── enemy.go         # Struct Enemy, catálogo/bestiario y moveset (Ampliación Pre-Semana 7)
+│   ├── enemy_move.go    # [Ampliación] EnemyMove: poderes especiales y selección ponderada
+│   ├── boss.go          # [Ampliación] Jefes: NewBossEnemy, fase de furia, BossBestiary
+│   ├── status_effect.go # [Ampliación] Efectos de estado con duración (buffs/debuffs/DoT/Stun)
+│   ├── quest.go         # [Ampliación] Misiones simples (objetivo, progreso, recompensa)
+│   └── character.go     # Struct Character (héroe), getters/setters, inventario, talentos y misiones
 └── game/                # Lógica de juego
-    ├── combat.go        # [Semana 6] Sistema de combate polimórfico con Combatant
+    ├── combat.go        # [Semana 6] Sistema de combate polimórfico con Combatant (ahora multienemigo)
+    ├── exploration.go   # [Ampliación] Eventos aleatorios de exploración y encuentros de jefe
+    ├── talents.go       # [Ampliación] Menú de selección de talento al subir de nivel
+    ├── quests.go        # [Ampliación] Diario de misiones y reclamo de recompensas
     ├── inventory.go     # Interfaz interactiva de la mochila
     └── shop.go          # Sistema de compra y venta en tienda
 ```
@@ -209,6 +217,97 @@ type Usable interface {
 - `enemyTurn(attacker, defender Combatant)` ahora recibe interfaces, no tipos concretos.
 - `executePhysicalAttack` y `executeSpellAttack` delegan el cálculo a `models.ApplyDamage`.
 - Las barras de HP se muestran con `models.PrintCombatStatus` tanto para el héroe como para el enemigo.
+
+---
+
+## 🆕 Ampliación de Gameplay (Pre-Semana 7)
+
+Antes de llegar a Concurrencia, GoQuest suma varios sistemas de juego nuevos sobre
+la base de interfaces de la Semana 6 — todavía **sin goroutines, channels ni `sync`**
+(esa es la reserva explícita de la sección siguiente).
+
+### 1. Efectos de Estado — `models/status_effect.go`
+
+Buffs, debuffs y daño-por-turno con duración limitada, en vez de las mutaciones
+permanentes que tenía el proyecto antes. `Combatant` se extendió con
+`AddStatusEffect`, `StatusEffects`, `TickStatusEffects` y `HasStatus`, implementados
+tanto por `Character` como por `Enemy`.
+
+| Efecto | Tipo | Magnitud | Duración | Dónde aparece |
+|---|---|---|---|---|
+| Furia de Batalla | BuffAttack | +8 ATK | 3 turnos | Hechizo "Grito de Guerra" (Warrior) |
+| Escudo de Piedra / Piel Pétrea | BuffDefense | +6 DEF | 3 turnos | Auto-buff del Gólem de Piedra |
+| Debilidad | DebuffAttack | -4 ATK | 3 turnos | Efecto de arma `DebuffAttack` + movimientos de enemigos |
+| Fractura | DebuffDefense | -3 DEF | 3 turnos | Efecto de arma `DebuffDefense` + movimientos de enemigos |
+| Quemadura | DamageOverTime | 5 dmg/turno | 3 turnos | Movimiento de fuego (Demonio de Fuego, Dragón) |
+| Aturdimiento | Stun | — | 1 turno | Movimiento especial de jefe (Dragón) |
+
+### 2. Enemigos con Poderes Especiales — `models/enemy_move.go`
+
+Cada enemigo ya no repite un único ataque físico genérico: tiene un **moveset**
+(`EnemyMove`) de 2-3 movimientos elegidos al azar según un peso relativo —
+combinando ataque físico, daño mágico elemental, auto-buffs y debuffs al jugador.
+
+| Enemigo | Movimientos (nombre — tipo/elemento — peso) |
+|---|---|
+| Goblin del Bosque | Mordisco — Físico — 70 · Lanza Piedras — Mágico/Earth — 30 |
+| Esqueleto Guerrero | Tajo Óseo — Físico — 65 · Toque Espectral — Debuff (Debilidad) — 35 |
+| Orco Brutal | Golpe Brutal — Físico — 75 · Grito de Guerra Orco — Buff (Furia de Batalla) — 25 |
+| Demonio de Fuego | Garra Ardiente — Físico — 55 · Bola de Fuego — Mágico/Fire — 30 · Quemadura — Debuff (DoT) — 15 |
+| Espectro de Hielo | Golpe Fantasmal — Físico — 60 · Ráfaga Helada — Mágico/Water — 30 · Escarcha Debilitante — Debuff (Fractura) — 10 |
+| Gólem de Piedra | Puño de Piedra — Físico — 60 · Piel Pétrea — Buff (Defensa) — 40 |
+| Halcón de Tormenta | Picotazo — Físico — 55 · Ráfaga Cortante — Mágico/Wind — 45 |
+| Mago Arcano Oscuro | Golpe de Báculo — Físico — 40 · Rayo Oscuro — Mágico/Dark — 35 · Maldición Debilitante — Debuff (Debilidad) — 25 |
+
+### 3. Jefes — `models/boss.go`
+
+El **Gran Dragón Carmesí** dejó de mezclarse en el pool aleatorio de enemigos
+comunes. `ShouldTriggerBoss` garantiza un encuentro de jefe (siempre en solitario)
+cuando el jugador alcanza **nivel 3** y completa **5 encuentros comunes** desde el
+último jefe (`Character.EncountersSinceBoss`). Al caer al **50% de su HP máximo**,
+el jefe activa `Enrage()`: un buff de ataque grande que dura el resto del combate.
+
+Moveset del Dragón: Garra Feroz (Físico) · Aliento de Fuego (Mágico/Fire) ·
+Rugido Aterrador (Debuff: Aturdimiento) · Escamas Endurecidas (Buff: Defensa).
+
+### 4. Eventos de Exploración — `game/exploration.go`
+
+La opción "Explorar Mazmorra" ya no siempre termina en combate:
+
+| Resultado | Probabilidad |
+|---|---|
+| Combate | 55% |
+| Encontrar Oro | 15% |
+| Encontrar Objeto | 12% |
+| Trampa (daño) | 10% |
+| Mercader Ambulante (mini-tienda) | 5% |
+| Nada | 3% |
+
+### 5. Combates Multienemigo — `game/combat.go`
+
+`StartCombat` recibe `[]*models.Enemy` en vez de un solo enemigo. Un 30% de los
+combates comunes son una oleada de 2 enemigos (`rollEncounterGroup`); si hay más
+de un enemigo vivo, el jugador elige objetivo al atacar o lanzar hechizo. Los jefes
+siempre pelean en solitario.
+
+### 6. Progresión de Talentos — `models/character.go`
+
+Al subir de nivel, Vida y Maná máximos siguen creciendo automáticamente, pero
+Ataque y Defensa ya no: el jugador elige un talento permanente entre **Poder de
+Ataque** (+6 ATK), **Voluntad de Hierro** (+5 DEF) o **Vitalidad** (+25 Vida
+Máxima, +15 Maná Máximo).
+
+### 7. Sistema de Misiones — `models/quest.go`
+
+Misiones simples de "derrota N enemigos" con recompensa de oro y, opcionalmente,
+un objeto. Se otorgan 4 al crear el personaje:
+
+| Misión | Objetivo | Recompensa |
+|---|---|---|
+| Cazador de Goblins | Derrotar 3× Goblin del Bosque | 50 Oro + Poción de Vida |
+| Exterminador | Derrotar 5 enemigos (cualquiera) | 80 Oro |
+| El Acecho del Esqueleto | Derrotar 2× Esqueleto Guerrero | 40 Oro + Elixir de Maná |
+| El Desafío del Dragón | Derrotar al Gran Dragón Carmesí | 200 Oro + Escamas de Dragón |
 
 ---
 
