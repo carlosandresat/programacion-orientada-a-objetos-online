@@ -12,7 +12,7 @@
 - [x] **Bloque 1** — Fundamentos: Elementos, Velocidad y Registro de Clases
 - [x] **Bloque 2** — Las 7 clases
 - [x] **Bloque 3** — Roster, Party y Orden por Velocidad ⭐
-- [ ] **Bloque 4** — Hechizos: tipado, catálogo y aprendizaje
+- [x] **Bloque 4** — Hechizos: tipado, catálogo y aprendizaje
 - [ ] **Bloque 5** — Hechizos avanzados e Inspeccionar
 - [ ] **Bloque 6** — Sistema de disparadores de combate
 - [ ] **Bloque 7** — Talentos por clase y talentos-truco
