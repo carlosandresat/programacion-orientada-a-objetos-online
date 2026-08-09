@@ -22,6 +22,7 @@ type Character struct {
 	magicAttack     int
 	physicalDefense int
 	magicDefense    int
+	speed           int // Decide el orden de turno a partir del Bloque 3 (Semana 6)
 
 	gold   int
 	weapon *Item   // Struct Composition (Semana 4)
@@ -51,80 +52,31 @@ func NewCharacter(name, class string) *Character {
 		spells:   make([]Spell, 0),
 	}
 
-	// Configuración inicial de atributos según clase mediante switch (Semana 1)
-	switch class {
-	case "Warrior":
-		c.hp = 120
-		c.maxHP = 120
-		c.mp = 30
-		c.maxMP = 30
-		c.physicalAttack = 22
-		c.magicAttack = 4
-		c.physicalDefense = 10
-		c.magicDefense = 4
-		c.gold = 50
+	// Configuración inicial de atributos según clase consultando el registro de
+	// clases (Semana 3 Maps — ver class.go). Reemplaza al antiguo switch: añadir una
+	// clase nueva ya no requiere tocar este constructor (Bloque 1).
+	def, ok := ClassRegistry[class]
+	if !ok {
+		def = defaultClassDefinition
+	}
 
-		// Equipamiento inicial
-		starterWeapon := NewItem("Espada Corta de Hierro", CategoryWeapon, 10, 30)
-		starterArmor := NewItem("Armadura de Cuero", CategoryArmor, 5, 40)
-		c.weapon = &starterWeapon
-		c.armor = &starterArmor
+	c.hp = def.HP
+	c.maxHP = def.HP
+	c.mp = def.MP
+	c.maxMP = def.MP
+	c.physicalAttack = def.PhysicalAttack
+	c.magicAttack = def.MagicAttack
+	c.physicalDefense = def.PhysicalDefense
+	c.magicDefense = def.MagicDefense
+	c.speed = def.Speed
+	c.gold = def.Gold
 
-		// Hechizo inicial
-		c.LearnSpell(NewSpell("Grito de Guerra", ElementNone, "Buff", 6, 8))
+	// Equipamiento inicial de la clase
+	c.weapon, c.armor = def.BuildEquipment()
 
-	case "Mage":
-		c.hp = 75
-		c.maxHP = 75
-		c.mp = 90
-		c.maxMP = 90
-		c.physicalAttack = 4
-		c.magicAttack = 20
-		c.physicalDefense = 3
-		c.magicDefense = 8
-		c.gold = 75
-
-		// Equipamiento inicial
-		starterWeapon := NewElementalWeapon("Varita de Aprendiz", 5, 40, ElementNone, EffectBoostMagic, 10)
-		starterArmor := NewItem("Túnica Básica", CategoryArmor, 2, 20)
-		c.weapon = &starterWeapon
-		c.armor = &starterArmor
-
-		// Hechizos iniciales
-		c.LearnSpell(NewSpell("Bola de Fuego", ElementFire, "Damage", 8, 35))
-		c.LearnSpell(NewSpell("Ráfaga de Hielo", ElementWater, "Damage", 6, 25))
-
-	case "Rogue":
-		c.hp = 95
-		c.maxHP = 95
-		c.mp = 55
-		c.maxMP = 55
-		c.physicalAttack = 16
-		c.magicAttack = 8
-		c.physicalDefense = 5
-		c.magicDefense = 6
-		c.gold = 60
-
-		// Equipamiento inicial
-		starterWeapon := NewElementalWeapon("Dagas Gemelas", 12, 45, ElementWind, EffectDrainMP, 3)
-		starterArmor := NewItem("Chaqueta Reforzada", CategoryArmor, 4, 35)
-		c.weapon = &starterWeapon
-		c.armor = &starterArmor
-
-		// Hechizo inicial
-		c.LearnSpell(NewSpell("Golpe Sombrío", ElementDark, "Damage", 7, 30))
-
-	default:
-		// Clase genérica
-		c.hp = 100
-		c.maxHP = 100
-		c.mp = 50
-		c.maxMP = 50
-		c.physicalAttack = 12
-		c.magicAttack = 8
-		c.physicalDefense = 5
-		c.magicDefense = 5
-		c.gold = 50
+	// Hechizos iniciales de la clase
+	for _, spell := range def.BuildSpells() {
+		c.LearnSpell(spell)
 	}
 
 	// Curación y consommables iniciales
@@ -146,8 +98,8 @@ func NewCharacter(name, class string) *Character {
 }
 
 // Getters (Semana 5 Encapsulación)
-func (c *Character) Name() string     { return c.name }
-func (c *Character) Class() string    { return c.class }
+func (c *Character) Name() string  { return c.name }
+func (c *Character) Class() string { return c.class }
 func (c *Character) Level() int    { return c.level }
 func (c *Character) XP() int       { return c.xp }
 func (c *Character) XPToNext() int { return c.xpToNext }
@@ -167,12 +119,17 @@ func (c *Character) MagicAttack() int     { return c.EffectiveMagicAttack() }
 func (c *Character) PhysicalDefense() int { return c.EffectivePhysicalDefense() }
 func (c *Character) MagicDefense() int    { return c.EffectiveMagicDefense() }
 
-// BasePhysicalAttack / BaseMagicAttack / BasePhysicalDefense / BaseMagicDefense
+// Speed implementa Combatant devolviendo la Velocidad efectiva (base + efectos de
+// estado). Todavía no decide el orden de turno (eso llega en el Bloque 3).
+func (c *Character) Speed() int { return c.EffectiveSpeed() }
+
+// BasePhysicalAttack / BaseMagicAttack / BasePhysicalDefense / BaseMagicDefense / BaseSpeed
 // exponen los valores sin contar equipo ni efectos de estado
 func (c *Character) BasePhysicalAttack() int  { return c.physicalAttack }
 func (c *Character) BaseMagicAttack() int     { return c.magicAttack }
 func (c *Character) BasePhysicalDefense() int { return c.physicalDefense }
 func (c *Character) BaseMagicDefense() int    { return c.magicDefense }
+func (c *Character) BaseSpeed() int           { return c.speed }
 
 func (c *Character) Gold() int       { return c.gold }
 func (c *Character) Weapon() *Item   { return c.weapon }
@@ -233,6 +190,16 @@ func (c *Character) EffectiveMagicDefense() int {
 		def = 0
 	}
 	return def
+}
+
+// EffectiveSpeed calcula la Velocidad total: base + efectos de estado
+func (c *Character) EffectiveSpeed() int {
+	spd := c.speed
+	spd += sumModifier(c.statusEffects, StatusBuffSpeed, StatusDebuffSpeed)
+	if spd < 1 {
+		spd = 1
+	}
+	return spd
 }
 
 // Setters y Métodos de Modificación con Validación y Manejo de Errores (Semana 5)
@@ -475,12 +442,14 @@ func (c *Character) StatusString() string {
 			"❤️  Vida: %d/%d  | 🧪 Maná: %d/%d\n"+
 			"⚔️  Ataque Físico: %d (Base: %d) | 🔮 Ataque Mágico: %d (Base: %d)\n"+
 			"🛡️ Defensa Física: %d (Base: %d) | 🌀 Defensa Mágica: %d (Base: %d)\n"+
+			"🏃 Velocidad: %d (Base: %d)\n"+
 			"💰 Oro: %d | ⭐ XP: %d/%d\n"+
 			"🗡️ Arma: %s | 🛡️ Armadura: %s",
 		c.name, c.class, c.level,
 		c.hp, c.maxHP, c.mp, c.maxMP,
 		c.EffectivePhysicalAttack(), c.physicalAttack, c.EffectiveMagicAttack(), c.magicAttack,
 		c.EffectivePhysicalDefense(), c.physicalDefense, c.EffectiveMagicDefense(), c.magicDefense,
+		c.EffectiveSpeed(), c.speed,
 		c.gold, c.xp, c.xpToNext,
 		weaponName, armorName,
 	)

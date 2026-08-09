@@ -18,6 +18,8 @@ const (
 	StatusDebuffMagicAttack     = "DebuffMagicAttack"     // Reduce el Ataque Mágico temporalmente
 	StatusDebuffPhysicalDefense = "DebuffPhysicalDefense" // Reduce la Defensa Física temporalmente
 	StatusDebuffMagicDefense    = "DebuffMagicDefense"    // Reduce la Defensa Mágica temporalmente
+	StatusBuffSpeed             = "BuffSpeed"             // Aumenta la Velocidad temporalmente
+	StatusDebuffSpeed           = "DebuffSpeed"           // Reduce la Velocidad temporalmente
 	StatusDamageOverTime        = "DamageOverTime"        // Daño repetido cada turno (quemadura, veneno)
 	StatusStun                  = "Stun"                  // Impide actuar durante el turno
 )
