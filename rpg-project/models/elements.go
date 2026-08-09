@@ -5,51 +5,86 @@ const (
 	ElementNone  = "None"
 	ElementFire  = "Fire"
 	ElementWater = "Water"
+	ElementIce   = "Ice"
 	ElementEarth = "Earth"
 	ElementWind  = "Wind"
 	ElementDark  = "Dark"
+	ElementLight = "Light"
 )
 
 // Listado de todos los elementos interactivos
-var Elements = []string{ElementFire, ElementWater, ElementEarth, ElementWind, ElementDark}
+var Elements = []string{ElementFire, ElementWater, ElementIce, ElementEarth, ElementWind, ElementDark, ElementLight}
 
 // ElementTable representa la matriz de interacciones elementales
 // Uso de Map anidado (Demostración Semana 3): map[Atacante]map[Defensor]Multiplicador
+//
+// Regla de diseño (Bloque 1): ningún elemento puede quedar sin fortaleza (al menos un
+// x2.0 en su propia fila) ni sin debilidad como defensor (al menos un x2.0 en su contra
+// desde otra fila). Light y Dark son un par mutuamente destructivo (x2.0 en ambas
+// direcciones) y neutros (x1.0) al resto de elementos, incluido a sí mismos.
 var ElementTable = map[string]map[string]float64{
 	ElementFire: {
 		ElementFire:  1.0,
 		ElementWater: 0.5, // Resistencia (fuego contra agua hace menos daño)
-		ElementEarth: 2.0, // Efecividad (fuego vence tierra)
+		ElementIce:   2.0, // Efectividad (fuego derrite hielo)
+		ElementEarth: 2.0, // Efectividad (fuego vence tierra)
 		ElementWind:  1.0,
 		ElementDark:  1.0,
+		ElementLight: 1.0,
 	},
 	ElementWater: {
 		ElementFire:  2.0, // Efectividad (agua apaga fuego)
 		ElementWater: 1.0,
+		ElementIce:   0.5, // Resistencia (el agua ya está cerca del hielo)
 		ElementEarth: 1.0,
 		ElementWind:  0.5, // Resistencia (viento evapora/desvía agua)
 		ElementDark:  1.0,
+		ElementLight: 1.0,
+	},
+	ElementIce: {
+		ElementFire:  0.5, // Resistencia (el fuego derrite el hielo, no al revés)
+		ElementWater: 2.0, // Efectividad (el hielo congela el agua)
+		ElementIce:   1.0,
+		ElementEarth: 0.5, // Resistencia (la tierra absorbe el frío)
+		ElementWind:  2.0, // Efectividad (el hielo frena/quiebra el viento)
+		ElementDark:  1.0,
+		ElementLight: 1.0,
 	},
 	ElementEarth: {
 		ElementFire:  0.5,
 		ElementWater: 1.0,
+		ElementIce:   2.0, // Efectividad (la tierra resiste y agrieta el hielo)
 		ElementEarth: 1.0,
 		ElementWind:  2.0, // Efectividad (tierra/roca contra viento)
 		ElementDark:  1.0,
+		ElementLight: 1.0,
 	},
 	ElementWind: {
 		ElementFire:  1.0,
 		ElementWater: 2.0, // Efectividad (viento agita agua)
-		ElementEarth: 0.5,
+		ElementIce:   0.5, // Resistencia (el hielo frena al viento)
+		ElementEarth: 2.0, // Efectividad (el viento erosiona la tierra)
 		ElementWind:  1.0,
 		ElementDark:  1.0,
+		ElementLight: 1.0,
 	},
 	ElementDark: {
 		ElementFire:  1.0,
 		ElementWater: 1.0,
+		ElementIce:   1.0,
 		ElementEarth: 1.0,
 		ElementWind:  1.0,
-		ElementDark:  0.0, // Inmunidad (oscuridad no afecta oscuridad)
+		ElementDark:  1.0,
+		ElementLight: 2.0, // Efectividad (la oscuridad devora la luz)
+	},
+	ElementLight: {
+		ElementFire:  1.0,
+		ElementWater: 1.0,
+		ElementIce:   1.0,
+		ElementEarth: 1.0,
+		ElementWind:  1.0,
+		ElementDark:  2.0, // Efectividad (la luz purga la oscuridad)
+		ElementLight: 1.0,
 	},
 }
 
