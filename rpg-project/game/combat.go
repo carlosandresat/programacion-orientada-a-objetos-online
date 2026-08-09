@@ -483,7 +483,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy) boo
 	}
 
 	switch selectedSpell.SpellType() {
-	case "Damage":
+	case models.SpellDamage:
 		target := selectTarget(enemies)
 		if target == nil {
 			attacker.RestoreMP(selectedSpell.MPCost()) // se cancela el hechizo, se devuelve el maná
@@ -502,14 +502,54 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy) boo
 		}
 		checkBossEnrage(target)
 
-	case "Heal":
+	case models.SpellDrain:
+		target := selectTarget(enemies)
+		if target == nil {
+			attacker.RestoreMP(selectedSpell.MPCost())
+			return false
+		}
+
+		attackPower := attacker.EffectiveMagicAttack() + selectedSpell.Power()
+		finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target, models.MoveKindMagic)
+
+		fmt.Printf("🩸 ¡%s lanza %s! Infliges %d puntos de daño mágico a %s.\n", attacker.Name(), selectedSpell.Name(), finalDamage, target.Name())
+		if elemMsg != "" {
+			fmt.Println("  ", elemMsg)
+		}
+
+		healAmount := (finalDamage * selectedSpell.DrainPercent()) / 100
+		if healAmount > 0 {
+			attacker.Heal(healAmount)
+			fmt.Printf("   🩸 ¡%s absorbe %d puntos de Vida del golpe!\n", attacker.Name(), healAmount)
+		}
+		checkBossEnrage(target)
+
+	case models.SpellHeal:
 		healAmount := selectedSpell.Power() + attacker.EffectiveMagicAttack()
 		attacker.Heal(healAmount)
 		fmt.Printf("✨ ¡%s lanza %s y restaura %d puntos de Vida!\n", attacker.Name(), selectedSpell.Name(), healAmount)
 
-	case "Buff":
-		attacker.AddStatusEffect(models.NewStatusEffect("Furia de Batalla", models.StatusBuffPhysicalAttack, models.ElementNone, selectedSpell.Power(), 3))
-		fmt.Printf("💪 ¡%s lanza %s! Gana [Furia de Batalla] (+%d Ataque Físico durante 3 turnos).\n", attacker.Name(), selectedSpell.Name(), selectedSpell.Power())
+	case models.SpellBuff:
+		attacker.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), selectedSpell.StatusKind(), selectedSpell.Element(), selectedSpell.Power(), selectedSpell.Duration()))
+		fmt.Printf("💪 ¡%s lanza %s! Gana un efecto (+%d) durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), selectedSpell.Power(), selectedSpell.Duration())
+
+	case models.SpellDebuff:
+		target := selectTarget(enemies)
+		if target == nil {
+			attacker.RestoreMP(selectedSpell.MPCost())
+			return false
+		}
+		target.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), selectedSpell.StatusKind(), selectedSpell.Element(), selectedSpell.Power(), selectedSpell.Duration()))
+		fmt.Printf("☠️ ¡%s lanza %s sobre %s! Sufre un efecto (-%d) durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), target.Name(), selectedSpell.Power(), selectedSpell.Duration())
+
+	case models.SpellDoT:
+		target := selectTarget(enemies)
+		if target == nil {
+			attacker.RestoreMP(selectedSpell.MPCost())
+			return false
+		}
+		target.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), models.StatusDamageOverTime, selectedSpell.Element(), selectedSpell.Power(), selectedSpell.Duration()))
+		fmt.Printf("🔥 ¡%s lanza %s sobre %s! Sufrirá %d de daño por turno durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), target.Name(), selectedSpell.Power(), selectedSpell.Duration())
 	}
 
 	return true

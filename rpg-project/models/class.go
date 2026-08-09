@@ -58,10 +58,10 @@ var ClassRegistry = map[string]ClassDefinition{
 		},
 		BuildSpells: func() []Spell {
 			return []Spell{
-				NewSpell("Grito de Guerra", ElementNone, "Buff", 6, 8),
+				NewEffectSpell("Grito de Guerra", ElementNone, SpellBuff, StatusBuffPhysicalAttack, 6, 8, 3),
 				// Cura fija baja a costo muy alto (80% del maná total del Warrior):
 				// una red de seguridad ocasional, no una fuente de curación real.
-				NewSpell("Segundo Aliento", ElementNone, "Heal", 20, 15),
+				NewSpell("Segundo Aliento", ElementNone, SpellHeal, 20, 15),
 			}
 		},
 	},
@@ -77,7 +77,7 @@ var ClassRegistry = map[string]ClassDefinition{
 		},
 		BuildSpells: func() []Spell {
 			// Sin curación propia: el Rogue depende de pociones (carencia deliberada).
-			return []Spell{NewSpell("Golpe Sombrío", ElementDark, "Damage", 7, 30)}
+			return []Spell{NewSpell("Golpe Sombrío", ElementDark, SpellDamage, 7, 30)}
 		},
 	},
 	"Paladín": {
@@ -92,8 +92,8 @@ var ClassRegistry = map[string]ClassDefinition{
 		},
 		BuildSpells: func() []Spell {
 			return []Spell{
-				NewSpell("Luz Sanadora", ElementLight, "Heal", 14, 20),
-				NewSpell("Juicio Radiante", ElementLight, "Damage", 10, 18),
+				NewSpell("Luz Sanadora", ElementLight, SpellHeal, 14, 20),
+				NewSpell("Juicio Radiante", ElementLight, SpellDamage, 10, 18),
 			}
 		},
 	},
@@ -109,9 +109,9 @@ var ClassRegistry = map[string]ClassDefinition{
 		},
 		BuildSpells: func() []Spell {
 			return []Spell{
-				NewSpell("Luz Purificadora", ElementLight, "Heal", 12, 30),
+				NewSpell("Luz Purificadora", ElementLight, SpellHeal, 12, 30),
 				// Casi no hace daño (carencia deliberada): potencia baja aun con Luz.
-				NewSpell("Destello de Luz", ElementLight, "Damage", 8, 14),
+				NewSpell("Destello de Luz", ElementLight, SpellDamage, 8, 14),
 			}
 		},
 	},
@@ -127,8 +127,11 @@ var ClassRegistry = map[string]ClassDefinition{
 		},
 		BuildSpells: func() []Spell {
 			return []Spell{
-				NewSpell("Bola de Fuego", ElementFire, "Damage", 8, 35),
-				NewSpell("Ráfaga de Hielo", ElementIce, "Damage", 6, 25),
+				// Nivel 1: la versión más débil de su progresión de Fuego (Bloque 4)
+				// — "Chispa de Fuego" → "Bola de Fuego" (Nivel 6) → "Infierno" (Nivel
+				// 10), ver models/spellbook.go.
+				NewSpell("Chispa de Fuego", ElementFire, SpellDamage, 5, 18),
+				NewSpell("Ráfaga de Hielo", ElementIce, SpellDamage, 6, 25),
 			}
 		},
 	},
@@ -143,9 +146,8 @@ var ClassRegistry = map[string]ClassDefinition{
 			return &weapon, &armor
 		},
 		BuildSpells: func() []Spell {
-			// DoT y drenaje reales llegan con el tipado de hechizos (Bloque 4); por
-			// ahora su identidad Dark se expresa como daño directo.
-			return []Spell{NewSpell("Toque Drenante", ElementDark, "Damage", 9, 26)}
+			// Drenaje real (Bloque 4): la mitad del daño infligido vuelve como Vida.
+			return []Spell{NewDrainSpell("Toque Drenante", ElementDark, 9, 26, 50)}
 		},
 	},
 	"Cazador": {
@@ -161,8 +163,8 @@ var ClassRegistry = map[string]ClassDefinition{
 		BuildSpells: func() []Spell {
 			// Sin curación (carencia deliberada): físico rápido + utilidad de apoyo.
 			return []Spell{
-				NewSpell("Marca de Caza", ElementNone, "Buff", 7, 6),
-				NewSpell("Flecha de Viento", ElementWind, "Damage", 6, 20),
+				NewEffectSpell("Marca de Caza", ElementNone, SpellBuff, StatusBuffPhysicalAttack, 7, 6, 3),
+				NewSpell("Flecha de Viento", ElementWind, SpellDamage, 6, 20),
 			}
 		},
 	},
@@ -181,7 +183,7 @@ var ClassRegistry = map[string]ClassDefinition{
 	// 		return &weapon, &armor
 	// 	},
 	// 	BuildSpells: func() []Spell {
-	// 		return []Spell{NewSpell("Canción de Aliento", ElementNone, "Buff", 8, 6)}
+	// 		return []Spell{NewEffectSpell("Canción de Aliento", ElementNone, SpellBuff, StatusBuffPhysicalAttack, 8, 6, 3)}
 	// 	},
 	// },
 }
