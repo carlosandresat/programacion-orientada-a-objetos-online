@@ -9,7 +9,7 @@
 
 ## Progreso
 
-- [ ] **Bloque 1** — Fundamentos: Elementos, Velocidad y Registro de Clases
+- [x] **Bloque 1** — Fundamentos: Elementos, Velocidad y Registro de Clases
 - [ ] **Bloque 2** — Las 7 clases
 - [ ] **Bloque 3** — Roster, Party y Orden por Velocidad ⭐
 - [ ] **Bloque 4** — Hechizos: tipado, catálogo y aprendizaje
@@ -42,11 +42,11 @@ curso se apoyan sobre lo que se construya aquí.
 
 - **Identificadores en inglés** (structs, funcs, campos); **comentarios y salida de consola
   en español**. Es material didáctico.
-- **Solo stdlib de Go.** Sin dependencias externas.
+- **Preferible, solo stdlib de Go.** Sin dependencias externas, A MENOS que sea algo que sea muy necesario para implementaciones complejas, siempre preguntar antes de usar una externa.
 - **Sin goroutines / channels / `sync` hasta el Bloque 12.** Es contenido de Semana 7.
 - Preferir soluciones que luzcan structs, métodos, interfaces, slices y maps — el código se
   proyecta en clase.
-- Un bloque = 1-3 **commits atómicos**. Verificar con `go build ./...`, `go vet ./...` y
+- Un bloque = Usando **commits atómicos**. Verificar con `go build ./...`, `go vet ./...` y
   `gofmt -l .` dentro de `rpg-project/` antes de cada commit.
 
 ---
