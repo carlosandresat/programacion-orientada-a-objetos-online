@@ -10,14 +10,18 @@ import (
 func main() {
 	printBanner()
 
-	// 1. Creación de Personaje Interactiva (Semana 1 Input & Switch)
-	player := createCharacter()
+	// Roster: todos los personajes creados por el jugador. Party: hasta 4 de ellos,
+	// activos en la partida (Bloque 3).
+	roster := models.NewRoster()
+	party := models.NewParty()
+	setupInitialParty(roster, party)
 
 	fmt.Println("\n=======================================================")
-	fmt.Printf("🎉 ¡Bienvenido a la aventura, %s el %s!\n", player.Name(), player.Class())
+	fmt.Println("🎉 ¡Bienvenidos a la aventura, aventureros!")
+	printPartyRoster(party)
 	fmt.Println("=======================================================")
 
-	// 2. Bucle Principal de Juego (Game Loop - Semana 1 Iteraciones)
+	// Bucle Principal de Juego (Game Loop - Semana 1 Iteraciones)
 	for {
 		printMainMenu()
 
@@ -32,58 +36,56 @@ func main() {
 		switch choice {
 		case 1:
 			// Exploración: combate, hallazgos, trampas o mercader ambulante
-			if game.Explore(player) {
-				fmt.Println("\n🪦 GAME OVER — Has caído en la mazmorra. ¡Inténtalo de nuevo!")
+			if game.Explore(party) {
+				fmt.Println("\n🪦 GAME OVER — El party ha caído en la mazmorra. ¡Inténtalo de nuevo!")
 				os.Exit(0)
 			}
 
 		case 2:
 			// Enfrentar a un Jefe (elegido libremente, ya no aparece en la exploración)
-			if game.ChallengeBoss(player) {
-				fmt.Println("\n🪦 GAME OVER — Has caído ante un jefe. ¡Inténtalo de nuevo!")
+			if game.ChallengeBoss(party) {
+				fmt.Println("\n🪦 GAME OVER — El party ha caído ante un jefe. ¡Inténtalo de nuevo!")
 				os.Exit(0)
 			}
 
 		case 3:
-			// Abrir Inventario
-			game.OpenInventory(player)
+			// Abrir Inventario compartido del party
+			game.OpenInventory(party)
 
 		case 4:
 			// Visitar Tienda
-			game.OpenShop(player)
+			game.OpenShop(party)
 
 		case 5:
-			// Ver Estadísticas del Personaje
-			fmt.Println("\n=======================================================")
-			fmt.Println("📊 ESTADÍSTICAS Y ESTADO DEL PERSONAJE")
-			fmt.Println("=======================================================")
-			fmt.Println(player.StatusString())
-			fmt.Println("=======================================================")
-			fmt.Println(" Presiona Enter para continuar...")
-			clearInputBuffer()
+			// Ver Estadísticas de cada miembro del party
+			printPartyStats(party)
 
 		case 6:
 			// Ver Misiones
-			game.ShowQuests(player)
+			game.ShowQuests(party)
 
 		case 7:
+			// Gestionar Roster y Party
+			manageRosterAndParty(roster, party)
+
+		case 8:
 			// Salir
 			fmt.Println("\n👋 ¡Gracias por jugar GoQuest! Hasta la próxima aventura.")
 			return
 
 		default:
-			fmt.Println("❌ Opción no válida. Elige una opción entre 1 y 7.")
+			fmt.Println("❌ Opción no válida. Elige una opción entre 1 y 8.")
 		}
 	}
 }
 
 func printBanner() {
 	fmt.Print(`
-   ___       ___                  _    
-  / _ \___  / _ \ _  _ ___  ___ _| |_  
- / // / _ \/ // /| || / -_)(_-</  _|  
-/____/\___/\___\_\\_,_\___//___/\__|  
-                                       
+   ___       ___                  _
+  / _ \___  / _ \ _  _ ___  ___ _| |_
+ / // / _ \/ // /| || / -_)(_-</  _|
+/____/\___/\___\_\\_,_\___//___/\__|
+
   === Juego RPG en Go — POO Universidad ===
 `)
 }
@@ -94,13 +96,63 @@ func printMainMenu() {
 	fmt.Println("=======================================================")
 	fmt.Println("1. ⚔️  Explorar Mazmorra (Buscar Enemigo)")
 	fmt.Println("2. 👑 Enfrentar a un Jefe")
-	fmt.Println("3. 🎒 Abrir Inventario y Equipamiento")
+	fmt.Println("3. 🎒 Abrir Inventario y Equipamiento del Party")
 	fmt.Println("4. 🏪 Visitar Tienda de Ítems")
-	fmt.Println("5. 📊 Ver Estadísticas del Héroe")
+	fmt.Println("5. 📊 Ver Estadísticas del Party")
 	fmt.Println("6. 📜 Ver Misiones")
-	fmt.Println("7. 🚪 Salir del Juego")
+	fmt.Println("7. 🧑‍🤝‍🧑 Gestionar Roster y Party")
+	fmt.Println("8. 🚪 Salir del Juego")
 	fmt.Println("-------------------------------------------------------")
-	fmt.Print("Elige una opción (1-7): ")
+	fmt.Print("Elige una opción (1-8): ")
+}
+
+// printPartyStats muestra la ficha de estado completa de cada miembro del party activo,
+// más el oro y la mochila compartidos (Bloque 3).
+func printPartyStats(party *models.Party) {
+	fmt.Println("\n=======================================================")
+	fmt.Println("📊 ESTADÍSTICAS Y ESTADO DEL PARTY")
+	fmt.Println("=======================================================")
+	fmt.Printf("💰 Oro del party: %d | 🎒 Objetos en mochila: %d\n", party.Gold(), len(party.Bag()))
+	if party.Size() == 0 {
+		fmt.Println("🚫 El party no tiene personajes. Ve a 'Gestionar Roster y Party'.")
+	}
+	for _, m := range party.Members() {
+		fmt.Println("-------------------------------------------------------")
+		fmt.Println(m.StatusString())
+	}
+	fmt.Println("=======================================================")
+	fmt.Println(" Presiona Enter para continuar...")
+	clearInputBuffer()
+}
+
+func printPartyRoster(party *models.Party) {
+	for _, m := range party.Members() {
+		fmt.Printf(" - %s el %s (Nivel %d)\n", m.Name(), m.Class(), m.Level())
+	}
+}
+
+// setupInitialParty crea entre 1 y MaxPartySize personajes para el roster inicial y forma
+// el party activo con todos ellos (Bloque 3). Es la única vez que se fuerza la creación de
+// personajes; después de esto, el roster crece desde el menú "Gestionar Roster y Party".
+func setupInitialParty(roster *models.Roster, party *models.Party) {
+	fmt.Printf("\n¿Cuántos personajes quieres crear para tu party? (1-%d): ", models.MaxPartySize)
+	var count int
+	_, err := fmt.Scan(&count)
+	if err != nil || count < 1 {
+		count = 1
+	}
+	if count > models.MaxPartySize {
+		count = models.MaxPartySize
+	}
+
+	for i := 0; i < count; i++ {
+		fmt.Printf("\n--- Personaje %d de %d ---\n", i+1, count)
+		c := createCharacter()
+		roster.Add(c)
+		if err := party.Add(c); err != nil {
+			fmt.Println("❌", err)
+		}
+	}
 }
 
 func createCharacter() *models.Character {
@@ -145,4 +197,147 @@ func createCharacter() *models.Character {
 func clearInputBuffer() {
 	var dummy string
 	fmt.Scanln(&dummy)
+}
+
+// ==================================================
+// GESTIÓN DE ROSTER Y PARTY (Bloque 3)
+// ==================================================
+
+// manageRosterAndParty es el menú de la opción "Gestionar Roster y Party": crear nuevos
+// personajes para el roster, y decidir cuáles de ellos forman el party activo (hasta 4)
+// que participa en exploración y combates.
+func manageRosterAndParty(roster *models.Roster, party *models.Party) {
+	for {
+		fmt.Println("\n=============================================")
+		fmt.Println("🧑‍🤝‍🧑 ROSTER Y PARTY")
+		fmt.Println("=============================================")
+		printRosterAndPartyOverview(roster, party)
+		fmt.Println("---------------------------------------------")
+		fmt.Println(" 1. Crear nuevo personaje para el roster")
+		fmt.Println(" 2. Añadir un personaje del roster al party activo")
+		fmt.Println(" 3. Quitar un personaje del party activo")
+		fmt.Println(" 4. Borrar un personaje del roster permanentemente")
+		fmt.Println(" 0. Volver al menú principal")
+		fmt.Println("---------------------------------------------")
+		fmt.Print("Selecciona una opción: ")
+
+		var choice int
+		_, err := fmt.Scan(&choice)
+		if err != nil || choice == 0 {
+			return
+		}
+
+		switch choice {
+		case 1:
+			c := createCharacter()
+			roster.Add(c)
+			fmt.Printf("✅ %s se unió al roster.\n", c.Name())
+
+		case 2:
+			addRosterCharacterToParty(roster, party)
+
+		case 3:
+			removePartyMember(party)
+
+		case 4:
+			deleteRosterCharacter(roster, party)
+
+		default:
+			fmt.Println("❌ Opción inválida.")
+		}
+	}
+}
+
+func printRosterAndPartyOverview(roster *models.Roster, party *models.Party) {
+	fmt.Println("Personajes del roster:")
+	if roster.Count() == 0 {
+		fmt.Println("  (vacío)")
+	}
+	for idx, c := range roster.Characters() {
+		inParty := ""
+		for _, m := range party.Members() {
+			if m == c {
+				inParty = " [EN EL PARTY]"
+				break
+			}
+		}
+		fmt.Printf("  [%d] %s el %s (Nivel %d)%s\n", idx+1, c.Name(), c.Class(), c.Level(), inParty)
+	}
+
+	fmt.Printf("Party activo (%d/%d):\n", party.Size(), models.MaxPartySize)
+	if party.Size() == 0 {
+		fmt.Println("  (vacío)")
+	}
+	for idx, m := range party.Members() {
+		fmt.Printf("  [%d] %s el %s (Nivel %d) — HP: %d/%d\n", idx+1, m.Name(), m.Class(), m.Level(), m.HP(), m.MaxHP())
+	}
+}
+
+func addRosterCharacterToParty(roster *models.Roster, party *models.Party) {
+	if party.IsFull() {
+		fmt.Println("🚫 El party ya tiene el máximo de 4 miembros.")
+		return
+	}
+
+	fmt.Print("Número del personaje del roster a añadir (0 para cancelar): ")
+	var choice int
+	_, err := fmt.Scan(&choice)
+	if err != nil || choice == 0 {
+		return
+	}
+
+	c, err := roster.Get(choice - 1)
+	if err != nil {
+		fmt.Println("❌", err)
+		return
+	}
+
+	if err := party.Add(c); err != nil {
+		fmt.Println("❌", err)
+		return
+	}
+	fmt.Printf("✅ %s se unió al party.\n", c.Name())
+}
+
+func removePartyMember(party *models.Party) {
+	if party.Size() == 0 {
+		fmt.Println("🚫 El party está vacío.")
+		return
+	}
+
+	fmt.Print("Número del miembro a quitar del party (0 para cancelar): ")
+	var choice int
+	_, err := fmt.Scan(&choice)
+	if err != nil || choice == 0 {
+		return
+	}
+
+	removed, err := party.Remove(choice - 1)
+	if err != nil {
+		fmt.Println("❌", err)
+		return
+	}
+	fmt.Printf("✅ %s salió del party activo (sigue en tu roster).\n", removed.Name())
+}
+
+func deleteRosterCharacter(roster *models.Roster, party *models.Party) {
+	if roster.Count() == 0 {
+		fmt.Println("🚫 El roster está vacío.")
+		return
+	}
+
+	fmt.Print("Número del personaje del roster a borrar permanentemente (0 para cancelar): ")
+	var choice int
+	_, err := fmt.Scan(&choice)
+	if err != nil || choice == 0 {
+		return
+	}
+
+	removed, err := roster.Remove(choice - 1)
+	if err != nil {
+		fmt.Println("❌", err)
+		return
+	}
+	party.RemoveCharacter(removed)
+	fmt.Printf("🗑️ %s fue borrado del roster.\n", removed.Name())
 }
