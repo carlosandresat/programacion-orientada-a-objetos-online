@@ -407,6 +407,14 @@ func (c *Character) levelUp() {
 	// El crecimiento de Ataque/Defensa ya no es automático: el jugador elige un
 	// talento (ver ApplyTalent) por cada nivel alcanzado (Ampliación Pre-Semana 7).
 	c.pendingTalentPoints++
+
+	// Aprendizaje de hechizos por nivel (Bloque 4): resuelve el hueco histórico de que
+	// el arsenal mágico nunca crecía tras la creación del personaje. Cada clase tiene su
+	// propia progresión en models.SpellBook.
+	for _, spell := range LearnSpellsForLevel(c.class, c.level) {
+		c.LearnSpell(spell)
+		fmt.Printf("📖 ¡%s aprendió el hechizo [%s]!\n", c.name, spell.Name())
+	}
 }
 
 // StatusString devuelve un resumen detallado del personaje
