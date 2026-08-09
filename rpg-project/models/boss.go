@@ -11,8 +11,8 @@ package models
 
 // NewBossEnemy construye un enemigo de jefe: mismo escalado por nivel que un enemigo
 // común, pero marcado con isBoss=true para habilitar su fase de furia.
-func NewBossEnemy(name, element string, level, baseHP, basePhysicalAttack, baseMagicAttack, basePhysicalDefense, baseMagicDefense, gold, xp int, moves ...EnemyMove) *Enemy {
-	e := newEnemyBase(name, element, level, baseHP, basePhysicalAttack, baseMagicAttack, basePhysicalDefense, baseMagicDefense, gold, xp)
+func NewBossEnemy(name, element string, level, baseHP, basePhysicalAttack, baseMagicAttack, basePhysicalDefense, baseMagicDefense, baseSpeed, gold, xp int, moves ...EnemyMove) *Enemy {
+	e := newEnemyBase(name, element, level, baseHP, basePhysicalAttack, baseMagicAttack, basePhysicalDefense, baseMagicDefense, baseSpeed, gold, xp)
 	e.moves = moves
 	e.isBoss = true
 	return e
@@ -47,7 +47,7 @@ var BossRoster = []BossEntry{
 		Name: "Gólem Primigenio", Element: ElementEarth, RecommendedLevel: 2,
 		Profile: "Tanque lento y resistente — buen primer jefe",
 		Build: func() *Enemy {
-			return NewBossEnemy("Gólem Primigenio", ElementEarth, 2, 140, 16, 2, 20, 6, 80, 120,
+			return NewBossEnemy("Gólem Primigenio", ElementEarth, 2, 140, 16, 2, 20, 6, 5, 80, 120,
 				NewAttackMove("Golpe Sísmico", MoveKindPhysical, ElementNone, 0, 55),
 				NewEffectMove("Piel de Piedra Ancestral", MoveKindBuff, StatusBuffPhysicalDefense, ElementEarth, 8, 3, 30),
 				NewAttackMove("Lanzazo de Tierra", MoveKindMagic, ElementEarth, 8, 15),
@@ -58,7 +58,7 @@ var BossRoster = []BossEntry{
 		Name: "Rey de los Huesos", Element: ElementDark, RecommendedLevel: 4,
 		Profile: "Híbrido físico/mágico no-muerto",
 		Build: func() *Enemy {
-			return NewBossEnemy("Rey de los Huesos", ElementDark, 4, 170, 20, 16, 10, 8, 130, 180,
+			return NewBossEnemy("Rey de los Huesos", ElementDark, 4, 170, 20, 16, 10, 8, 9, 130, 180,
 				NewAttackMove("Tajo del Rey Caído", MoveKindPhysical, ElementNone, 0, 40),
 				NewAttackMove("Rayo Umbrío", MoveKindMagic, ElementDark, 12, 35),
 				NewEffectMove("Maldición Real", MoveKindDebuff, StatusDebuffMagicAttack, ElementDark, 5, 3, 25),
@@ -69,7 +69,7 @@ var BossRoster = []BossEntry{
 		Name: "Coloso de Tormenta", Element: ElementWind, RecommendedLevel: 6,
 		Profile: "Rápido y agresivo, puede aturdirte",
 		Build: func() *Enemy {
-			return NewBossEnemy("Coloso de Tormenta", ElementWind, 6, 190, 26, 14, 9, 7, 180, 240,
+			return NewBossEnemy("Coloso de Tormenta", ElementWind, 6, 190, 26, 14, 9, 7, 16, 180, 240,
 				NewAttackMove("Embiste de Tormenta", MoveKindPhysical, ElementNone, 0, 40),
 				NewAttackMove("Descarga de Rayo", MoveKindMagic, ElementWind, 14, 35),
 				NewEffectMove("Rugido Ensordecedor", MoveKindDebuff, StatusStun, ElementNone, 0, 1, 25),
@@ -80,7 +80,7 @@ var BossRoster = []BossEntry{
 		Name: "Leviatán de las Profundidades", Element: ElementWater, RecommendedLevel: 8,
 		Profile: "Muy resistente, ofensiva mágica pesada",
 		Build: func() *Enemy {
-			return NewBossEnemy("Leviatán de las Profundidades", ElementWater, 8, 260, 16, 26, 12, 16, 240, 320,
+			return NewBossEnemy("Leviatán de las Profundidades", ElementWater, 8, 260, 16, 26, 12, 16, 7, 240, 320,
 				NewAttackMove("Coletazo Abisal", MoveKindPhysical, ElementNone, 0, 30),
 				NewAttackMove("Torrente Profundo", MoveKindMagic, ElementWater, 20, 45),
 				NewEffectMove("Escamas Abisales", MoveKindBuff, StatusBuffMagicDefense, ElementWater, 10, 3, 25),
@@ -91,7 +91,7 @@ var BossRoster = []BossEntry{
 		Name: "Gran Dragón Carmesí", Element: ElementFire, RecommendedLevel: 10,
 		Profile: "Jefe final: equilibrado y letal, con fase de furia",
 		Build: func() *Enemy {
-			return NewBossEnemy("Gran Dragón Carmesí", ElementFire, 10, 180, 26, 22, 12, 10, 150, 200,
+			return NewBossEnemy("Gran Dragón Carmesí", ElementFire, 10, 180, 26, 22, 12, 10, 12, 150, 200,
 				NewAttackMove("Garra Feroz", MoveKindPhysical, ElementNone, 0, 40),
 				NewAttackMove("Aliento de Fuego", MoveKindMagic, ElementFire, 18, 35),
 				NewEffectMove("Rugido Aterrador", MoveKindDebuff, StatusStun, ElementNone, 0, 1, 15),

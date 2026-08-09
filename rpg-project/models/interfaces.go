@@ -26,6 +26,11 @@ type Combatant interface {
 	PhysicalDefense() int
 	MagicDefense() int
 
+	// Speed decide el orden de turno a partir del Bloque 3. Por ahora (Bloque 1) la
+	// estadística existe y se muestra en StatusString(), pero el motor de combate
+	// sigue usando el orden fijo "jugador, luego enemigos".
+	Speed() int
+
 	// --- Acciones en combate ---
 	TakeDamage(amount int)
 	StatusString() string
