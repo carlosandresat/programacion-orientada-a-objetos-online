@@ -5,11 +5,31 @@ import (
 	"math"
 	"math/rand"
 	"rpg-project/models"
+	"sort"
 )
 
-// StartCombat ejecuta el loop de combate por turnos entre el héroe y uno o varios
-// enemigos (oleada). Los jefes siempre llegan como un slice de un solo elemento.
-func StartCombat(player *models.Character, enemies []*models.Enemy) bool {
+// initiativeActor identifica a un combatiente dentro de la cola de iniciativa de una
+// ronda: exactamente uno de los dos punteros es no-nil. Se necesita distinguir aliado de
+// enemigo porque solo los aliados muestran un menú de acción — la IA enemiga actúa sola.
+type initiativeActor struct {
+	ally  *models.Character
+	enemy *models.Enemy
+}
+
+func (a initiativeActor) combatant() models.Combatant {
+	if a.ally != nil {
+		return a.ally
+	}
+	return a.enemy
+}
+
+// StartCombat ejecuta el combate por turnos entre el party y uno o varios enemigos
+// (oleada, o un único jefe). Ya no existe "turno del jugador → turno de los enemigos":
+// al inicio de cada ronda se arma una cola de iniciativa con todos los combatientes vivos
+// (aliados + enemigos) ordenada por Velocidad descendente, y se ejecuta en ese único orden
+// — mezclando turnos de aliados y enemigos (Bloque 3). Retorna true si el party derrota a
+// todos los enemigos.
+func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 	fmt.Println("\n=======================================================")
 	if len(enemies) == 1 {
 		fmt.Println("⚔️  ¡UN ENEMIGO APARECE!  ⚔️")
@@ -17,134 +37,119 @@ func StartCombat(player *models.Character, enemies []*models.Enemy) bool {
 		fmt.Printf("⚔️  ¡UNA OLEADA DE %d ENEMIGOS APARECE!  ⚔️\n", len(enemies))
 	}
 	for _, e := range enemies {
-		fmt.Printf("¡Te enfrentas a: %s!\n", e.StatusString())
+		fmt.Printf("¡Se enfrentan a: %s!\n", e.StatusString())
 	}
 	fmt.Println("=======================================================")
 
-	// Presentación del combate con barras de vida visuales (polimorfismo - Semana 6)
 	fmt.Println("\n--- ESTADO INICIAL ---")
-	models.PrintCombatStatus(player)
+	printPartyGroup(party)
 	printEnemyGroup(enemies)
 	fmt.Println("-------------------------------------------------------")
+
 	turn := 1
 
-	for player.IsAlive() && anyAlive(enemies) {
-		fmt.Printf("\n--- TURNO %d ---\n", turn)
+	for !party.IsWiped() && anyAlive(enemies) {
+		fmt.Printf("\n--- RONDA %d ---\n", turn)
 
-		// Fase de efectos de estado del jugador: se captura el aturdimiento ANTES
-		// de reducir la duración, para que un Stun aplicado el turno anterior sí
-		// bloquee esta acción (y quede expirado para el turno siguiente).
-		playerStunned := player.HasStatus(models.StatusStun)
-		for _, msg := range player.TickStatusEffects() {
-			fmt.Println(" ", msg)
-		}
-		if !player.IsAlive() {
-			fmt.Println("\n💀 ¡HAS SIDO DERROTADO EN COMBATE!")
-			return false
-		}
+		order := buildInitiativeOrder(party, enemies)
+		printInitiativeOrder(order)
 
-		// Mostrar barras de vida usando la función polimórfica (Semana 6 — Combatant)
-		models.PrintCombatStatus(player)
-		printEnemyGroup(enemies)
-		fmt.Printf("🦵 Maná: %d/%d\n", player.MP(), player.MaxMP())
-		fmt.Println("-------------------------------------------------------")
-
-		turnExecuted := false
-
-		if playerStunned {
-			fmt.Println("😵 ¡Estás aturdido y no puedes actuar este turno!")
-			turnExecuted = true
-		} else {
-			fmt.Println("1. ⚔️  Atacar con Arma")
-			fmt.Println("2. 🔮 Lanzar Hechizo")
-			fmt.Println("3. 🧪 Usar Consumible de Mochila")
-			fmt.Println("4. 🗡️  Cambiar Arma Equipada")
-			fmt.Println("5. 🛡️  Cambiar Armadura Equipada")
-			fmt.Println("6. 🏃 Huir del Combate")
-			fmt.Println("-------------------------------------------------------")
-			fmt.Print("¿Qué acción deseas tomar?: ")
-
-			var choice int
-			_, err := fmt.Scan(&choice)
-			if err != nil {
-				choice = 1 // Por defecto atacar si ingresa algo inválido
+		for _, actor := range order {
+			c := actor.combatant()
+			if !c.IsAlive() {
+				continue // pudo haber caído antes en esta misma ronda
 			}
 
-			switch choice {
-			case 1:
-				// ACCIÓN 1: ATACAR CON ARMA
-				turnExecuted = executePhysicalAttack(player, enemies)
-
-			case 2:
-				// ACCIÓN 2: LANZAR HECHIZO
-				turnExecuted = executeSpellAttack(player, enemies)
-
-			case 3:
-				// ACCIÓN 3: USAR CONSUMIBLE
-				turnExecuted = executeUseItem(player)
-
-			case 4:
-				// ACCIÓN 4: CAMBIAR ARMA
-				turnExecuted = executeSwapWeapon(player)
-
-			case 5:
-				// ACCIÓN 5: CAMBIAR ARMADURA
-				turnExecuted = executeSwapArmor(player)
-
-			case 6:
-				// ACCIÓN 6: HUIR — probabilidad base 40%, mejorable con el talento "Pies Ligeros"
-				fleeChance := math.Min(0.40+float64(player.FleetFootedPercent())/100.0, 0.95)
-				if rand.Float64() < fleeChance {
-					fmt.Println("🏃💨 ¡Lograste huir del combate exitosamente!")
-					return false
-				}
-				fmt.Println("❌ ¡Intentaste huir pero el enemigo te bloqueó el paso!")
-				turnExecuted = true
-			}
-		}
-
-		if !turnExecuted {
-			continue // No cuenta el turno si canceló un menú
-		}
-
-		// Verificar si todos los enemigos fueron derrotados
-		if !anyAlive(enemies) {
-			reportVictory(player, enemies)
-			return true
-		}
-
-		// TURNOS DE LOS ENEMIGOS: cada enemigo vivo actúa en secuencia (sin goroutines
-		// — la resolución concurrente de oleadas queda reservada para la Semana 7).
-		for _, e := range enemies {
-			if !e.IsAlive() || !player.IsAlive() {
-				continue
-			}
-
-			enemyStunned := e.HasStatus(models.StatusStun)
-			for _, msg := range e.TickStatusEffects() {
+			// El aturdimiento se captura ANTES de reducir la duración, para que un Stun
+			// aplicado en un turno anterior sí bloquee esta acción (y quede expirado
+			// para el turno siguiente).
+			stunned := c.HasStatus(models.StatusStun)
+			for _, msg := range c.TickStatusEffects() {
 				fmt.Println(" ", msg)
 			}
-			if !e.IsAlive() {
-				continue // un efecto de daño por turno lo derrotó antes de actuar
+			if !c.IsAlive() {
+				fmt.Printf(" 💀 ¡%s cae por un efecto de estado antes de poder actuar!\n", c.Name())
+				continue
 			}
-			if enemyStunned {
-				fmt.Printf("😵 ¡%s está aturdido y no puede actuar!\n", e.Name())
+			if stunned {
+				fmt.Printf("😵 ¡%s está aturdido y no puede actuar este turno!\n", c.Name())
 				continue
 			}
 
-			enemyTurn(e, player)
-		}
+			if actor.ally != nil {
+				fled := runAllyTurn(actor.ally, party, enemies)
+				if fled {
+					fmt.Println("\n🏃💨 ¡El party logra huir del combate!")
+					return false
+				}
+			} else {
+				target := selectEnemyTarget(party)
+				if target != nil {
+					enemyTurn(actor.enemy, target)
+				}
+			}
 
-		// Verificar si el jugador fue derrotado
-		if !player.IsAlive() {
-			fmt.Println("\n💀 ¡HAS SIDO DERROTADO EN COMBATE!")
-			return false
+			// Verificar victoria/derrota inmediatamente tras cada acción, antes de que
+			// el resto de la cola de iniciativa siga actuando.
+			if !anyAlive(enemies) {
+				reportVictory(party, enemies)
+				return true
+			}
+			if party.IsWiped() {
+				fmt.Println("\n💀 ¡TODO EL PARTY HA CAÍDO EN COMBATE!")
+				return false
+			}
 		}
 
 		turn++
 	}
 
-	return player.IsAlive()
+	return false
+}
+
+// buildInitiativeOrder arma la cola de turnos de la ronda: todos los combatientes vivos
+// (aliados y enemigos mezclados) ordenados por Velocidad descendente. El desempate es
+// aleatorio — se baraja la lista antes de ordenar, así los empates de Velocidad no
+// dependen siempre de la posición original.
+func buildInitiativeOrder(party *models.Party, enemies []*models.Enemy) []initiativeActor {
+	actors := make([]initiativeActor, 0, len(party.Members())+len(enemies))
+	for _, m := range party.AliveMembers() {
+		actors = append(actors, initiativeActor{ally: m})
+	}
+	for _, e := range enemies {
+		if e.IsAlive() {
+			actors = append(actors, initiativeActor{enemy: e})
+		}
+	}
+
+	rand.Shuffle(len(actors), func(i, j int) { actors[i], actors[j] = actors[j], actors[i] })
+	sort.SliceStable(actors, func(i, j int) bool {
+		return actors[i].combatant().Speed() > actors[j].combatant().Speed()
+	})
+
+	return actors
+}
+
+// printInitiativeOrder muestra el orden de turnos calculado para la ronda, para que quede
+// claro que la Velocidad es quien decide quién actúa primero (Bloque 3).
+func printInitiativeOrder(order []initiativeActor) {
+	fmt.Print("🎲 Orden de turnos: ")
+	for idx, actor := range order {
+		if idx > 0 {
+			fmt.Print(" → ")
+		}
+		fmt.Printf("%s (Vel %d)", actor.combatant().Name(), actor.combatant().Speed())
+	}
+	fmt.Println()
+}
+
+// printPartyGroup muestra el estado de todos los miembros vivos del party
+func printPartyGroup(party *models.Party) {
+	for _, m := range party.Members() {
+		if m.IsAlive() {
+			models.PrintCombatStatus(m)
+		}
+	}
 }
 
 // printEnemyGroup muestra el estado de todos los enemigos vivos del encuentro
@@ -170,8 +175,8 @@ func anyAlive(enemies []*models.Enemy) bool {
 	return len(aliveEnemies(enemies)) > 0
 }
 
-// selectTarget elige el objetivo de un ataque: si solo queda un enemigo vivo lo
-// retorna directo (mismo flujo que un combate 1v1 de siempre); si hay varios, pregunta.
+// selectTarget elige el objetivo enemigo de un ataque: si solo queda un enemigo vivo lo
+// retorna directo; si hay varios, pregunta.
 func selectTarget(enemies []*models.Enemy) *models.Enemy {
 	alive := aliveEnemies(enemies)
 	if len(alive) == 0 {
@@ -196,6 +201,66 @@ func selectTarget(enemies []*models.Enemy) *models.Enemy {
 	return alive[choice-1]
 }
 
+// selectAllyTarget pide elegir a un aliado vivo como objetivo (por ejemplo, sobre quién
+// usar un consumible). Si solo queda uno con vida, lo retorna directo sin preguntar.
+func selectAllyTarget(party *models.Party) *models.Character {
+	alive := party.AliveMembers()
+	if len(alive) == 0 {
+		return nil
+	}
+	if len(alive) == 1 {
+		return alive[0]
+	}
+
+	fmt.Println("\n--- ELIGE ALIADO OBJETIVO ---")
+	for idx, m := range alive {
+		fmt.Printf(" [%d] %s (HP: %d/%d)\n", idx+1, m.Name(), m.HP(), m.MaxHP())
+	}
+	fmt.Print("Selecciona el número de objetivo: ")
+
+	var choice int
+	fmt.Scan(&choice)
+
+	if choice < 1 || choice > len(alive) {
+		return nil
+	}
+	return alive[choice-1]
+}
+
+// selectEnemyTarget elige a qué miembro del party ataca un enemigo: aleatorio ponderado,
+// prefiriendo (sin ser 100% determinista) rematar a quien tenga menos HP porcentual.
+func selectEnemyTarget(party *models.Party) *models.Character {
+	alive := party.AliveMembers()
+	if len(alive) == 0 {
+		return nil
+	}
+	if len(alive) == 1 {
+		return alive[0]
+	}
+
+	weights := make([]int, len(alive))
+	total := 0
+	for i, m := range alive {
+		hpPercent := (m.HP() * 100) / m.MaxHP()
+		weight := 110 - hpPercent // cuanto más bajo el HP%, más peso; mínimo 10
+		if weight < 10 {
+			weight = 10
+		}
+		weights[i] = weight
+		total += weight
+	}
+
+	roll := rand.Intn(total)
+	cumulative := 0
+	for i, w := range weights {
+		cumulative += w
+		if roll < cumulative {
+			return alive[i]
+		}
+	}
+	return alive[len(alive)-1] // fallback de seguridad, no debería alcanzarse
+}
+
 // checkBossEnrage activa la fase de furia de un jefe la primera vez que su HP cae
 // al 50% o menos.
 func checkBossEnrage(enemy *models.Enemy) {
@@ -205,47 +270,123 @@ func checkBossEnrage(enemy *models.Enemy) {
 	}
 }
 
-// reportVictory suma el oro y la XP de todos los enemigos derrotados en la oleada
-func reportVictory(player *models.Character, enemies []*models.Enemy) {
+// reportVictory reparte el oro y la XP de todos los enemigos derrotados en la oleada
+// entre el party. El oro va completo al fondo común; la XP se reparte en partes iguales
+// entre los miembros y luego se multiplica por el bono de party pequeño (Decisiones de
+// diseño, Bloque 3): un party de 4 divide el mismo botín entre más personajes y no recibe
+// bono, mientras que ir solo concentra todo el riesgo en un único personaje y lo compensa
+// con hasta +50% de esa XP ya repartida.
+func reportVictory(party *models.Party, enemies []*models.Enemy) {
 	fmt.Println("\n=======================================================")
-	fmt.Println("🎉 ¡VICTORIA! Has derrotado a todos los enemigos.")
+	fmt.Println("🎉 ¡VICTORIA! El party ha derrotado a todos los enemigos.")
 
 	totalGold, totalXP := 0, 0
-	questMessages := make([]string, 0)
 	for _, e := range enemies {
 		fmt.Printf(" - %s: +%d Oro | +%d XP\n", e.Name(), e.GoldReward(), e.XPReward())
 		totalGold += e.GoldReward()
 		totalXP += e.XPReward()
-		questMessages = append(questMessages, player.UpdateQuestsOnKill(e.Name())...)
 	}
-	fmt.Printf("💰 Recompensa total: +%d Oro | ⭐ XP total: +%d\n", totalGold, totalXP)
+
+	members := party.Members()
+	bonusMultiplier := party.XPBonusMultiplier()
+	xpPerMember := 0
+	if len(members) > 0 {
+		xpPerMember = int(float64(totalXP) / float64(len(members)) * bonusMultiplier)
+	}
+
+	fmt.Printf("💰 Recompensa total: +%d Oro al fondo del party\n", totalGold)
+	fmt.Printf("⭐ +%d XP por miembro (bono x%.2f por tamaño de party)\n", xpPerMember, bonusMultiplier)
+
+	questMessages := make([]string, 0)
+	for _, e := range enemies {
+		for _, member := range members {
+			questMessages = append(questMessages, member.UpdateQuestsOnKill(e.Name())...)
+		}
+	}
 	for _, msg := range questMessages {
 		fmt.Println(msg)
 	}
 	fmt.Println("=======================================================")
 
-	player.AddGold(totalGold)
-	leveledUp := player.GainXP(totalXP)
-	if leveledUp {
-		fmt.Printf("🌟 ¡NIVEL ALCANZADO! Ahora eres Nivel %d.\n", player.Level())
-		fmt.Println("✨ Tu Vida y Maná máximos han aumentado.")
-	}
+	party.AddGold(totalGold)
 
-	// Una victoria grande puede otorgar varios niveles (GainXP ya no se detiene en
-	// el primero), así que se piden todos los talentos pendientes que correspondan.
-	for player.PendingTalentPoints() > 0 {
-		PromptTalentChoice(player)
+	for _, member := range members {
+		leveledUp := member.GainXP(xpPerMember)
+		if leveledUp {
+			fmt.Printf("🌟 ¡%s alcanzó el NIVEL %d!\n", member.Name(), member.Level())
+			fmt.Println("✨ Su Vida y Maná máximos han aumentado.")
+		}
+		// Una victoria grande puede otorgar varios niveles de una vez (GainXP no se
+		// detiene en el primero), así que se piden todos los talentos pendientes.
+		for member.PendingTalentPoints() > 0 {
+			PromptTalentChoice(member)
+		}
 	}
 }
 
-// executePhysicalAttack ejecuta el ataque físico del héroe usando ApplyDamage polimórfico
-func executePhysicalAttack(player *models.Character, enemies []*models.Enemy) bool {
+// runAllyTurn muestra el menú de acción del personaje al que le toca actuar y ejecuta la
+// elección. Si el jugador cancela un submenú, se vuelve a mostrar el menú principal del
+// mismo personaje — el turno no avanza hasta que se ejecute una acción real. Retorna true
+// si el party logró huir (lo que termina el combate para todos de inmediato).
+func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.Enemy) bool {
+	for {
+		fmt.Printf("\n👤 --- Turno de %s (%s, Nivel %d) ---\n", ally.Name(), ally.Class(), ally.Level())
+		models.PrintCombatStatus(ally)
+		fmt.Printf("🦵 Maná: %d/%d | 💰 Oro del party: %d\n", ally.MP(), ally.MaxMP(), party.Gold())
+		fmt.Println("1. ⚔️  Atacar con Arma")
+		fmt.Println("2. 🔮 Lanzar Hechizo")
+		fmt.Println("3. 🧪 Usar Consumible de la Mochila del Party")
+		fmt.Println("4. 🗡️  Cambiar Arma Equipada")
+		fmt.Println("5. 🛡️  Cambiar Armadura Equipada")
+		fmt.Println("6. 🏃 Huir del Combate (todo el party)")
+		fmt.Println("-------------------------------------------------------")
+		fmt.Print("¿Qué acción deseas tomar?: ")
+
+		var choice int
+		_, err := fmt.Scan(&choice)
+		if err != nil {
+			choice = 1 // Por defecto atacar si ingresa algo inválido
+		}
+
+		var executed bool
+		switch choice {
+		case 1:
+			executed = executePhysicalAttack(ally, enemies)
+		case 2:
+			executed = executeSpellAttack(ally, enemies)
+		case 3:
+			executed = executeUseItem(party)
+		case 4:
+			executed = executeSwapWeapon(ally, party)
+		case 5:
+			executed = executeSwapArmor(ally, party)
+		case 6:
+			// Huir — probabilidad base 40%, mejorable con el talento "Pies Ligeros" de
+			// quien intenta la fuga.
+			fleeChance := math.Min(0.40+float64(ally.FleetFootedPercent())/100.0, 0.95)
+			if rand.Float64() < fleeChance {
+				fmt.Println("🏃💨 ¡Lograste abrir un camino para huir!")
+				return true
+			}
+			fmt.Println("❌ ¡Intentaste huir pero el enemigo les bloqueó el paso!")
+			executed = true
+		}
+
+		if executed {
+			return false
+		}
+		// Elección inválida o submenú cancelado: se repite el turno del mismo personaje.
+	}
+}
+
+// executePhysicalAttack ejecuta el ataque físico de un aliado usando ApplyDamage polimórfico
+func executePhysicalAttack(attacker *models.Character, enemies []*models.Enemy) bool {
 	target := selectTarget(enemies)
 	if target == nil {
 		return false
 	}
 
-	weapon := player.Weapon()
+	weapon := attacker.Weapon()
 	weaponElement := models.ElementNone
 	if weapon != nil {
 		weaponElement = weapon.Element()
@@ -253,29 +394,29 @@ func executePhysicalAttack(player *models.Character, enemies []*models.Enemy) bo
 
 	// Factor de variabilidad aleatoria (+- 15%)
 	variance := 0.85 + (rand.Float64() * 0.30)
-	attackPower := int(float64(player.EffectivePhysicalAttack()) * variance)
+	attackPower := int(float64(attacker.EffectivePhysicalAttack()) * variance)
 
 	// ApplyDamage es una función polimórfica: recibe Combatant, no *Enemy (Semana 6).
 	// Un ataque con arma siempre es daño Físico, así que golpea la Defensa Física.
 	finalDamage, elemMsg := models.ApplyDamage(weaponElement, attackPower, target, models.MoveKindPhysical)
 
-	fmt.Printf("\n⚔️ Atacas a %s causando %d puntos de daño físico.\n", target.Name(), finalDamage)
+	fmt.Printf("\n⚔️ %s ataca a %s causando %d puntos de daño físico.\n", attacker.Name(), target.Name(), finalDamage)
 	if elemMsg != "" {
 		fmt.Println("  ", elemMsg)
 	}
 
 	// Efectos Especiales del Arma
 	if weapon != nil && weapon.HasEffect() {
-		applyWeaponEffect(player, target, weapon, finalDamage)
+		applyWeaponEffect(attacker, target, weapon, finalDamage)
 	}
 
 	// Talento "Sed de Sangre": robavida permanente, independiente y acumulable
 	// con el Lifesteal de arma.
-	if bloodthirst := player.BloodthirstPercent(); bloodthirst > 0 {
+	if bloodthirst := attacker.BloodthirstPercent(); bloodthirst > 0 {
 		healAmount := (finalDamage * bloodthirst) / 100
 		if healAmount > 0 {
-			player.Heal(healAmount)
-			fmt.Printf(" 🩸 ¡Sed de Sangre! Robaste %d de vida adicional.\n", healAmount)
+			attacker.Heal(healAmount)
+			fmt.Printf(" 🩸 ¡Sed de Sangre! %s robó %d de vida adicional.\n", attacker.Name(), healAmount)
 		}
 	}
 
@@ -285,7 +426,7 @@ func executePhysicalAttack(player *models.Character, enemies []*models.Enemy) bo
 }
 
 // applyWeaponEffect aplica debuffs temporales, lifesteal o drain MP según el tipo de arma
-func applyWeaponEffect(player *models.Character, enemy *models.Enemy, weapon *models.Item, damageDealt int) {
+func applyWeaponEffect(attacker *models.Character, enemy *models.Enemy, weapon *models.Item, damageDealt int) {
 	switch weapon.EffectType() {
 	case models.EffectDebuffDefense:
 		enemy.AddStatusEffect(models.NewStatusEffect("Fractura", models.StatusDebuffPhysicalDefense, models.ElementNone, weapon.EffectValue(), 3))
@@ -300,19 +441,19 @@ func applyWeaponEffect(player *models.Character, enemy *models.Enemy, weapon *mo
 	case models.EffectLifesteal:
 		healAmount := (damageDealt * weapon.EffectValue()) / 100
 		if healAmount > 0 {
-			player.Heal(healAmount)
-			fmt.Printf(" 🩸 ¡Efecto Vampírico de [%s]! Robaste %d de vida.\n", weapon.Name(), healAmount)
+			attacker.Heal(healAmount)
+			fmt.Printf(" 🩸 ¡Efecto Vampírico de [%s]! %s robó %d de vida.\n", weapon.Name(), attacker.Name(), healAmount)
 		}
 
 	case models.EffectDrainMP:
-		player.RestoreMP(weapon.EffectValue())
-		fmt.Printf(" 🌀 ¡Efecto Drenador de [%s]! Recuperaste %d puntos de Maná.\n", weapon.Name(), weapon.EffectValue())
+		attacker.RestoreMP(weapon.EffectValue())
+		fmt.Printf(" 🌀 ¡Efecto Drenador de [%s]! %s recuperó %d puntos de Maná.\n", weapon.Name(), attacker.Name(), weapon.EffectValue())
 	}
 }
 
 // executeSpellAttack permite seleccionar y lanzar un hechizo
-func executeSpellAttack(player *models.Character, enemies []*models.Enemy) bool {
-	spells := player.Spells()
+func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy) bool {
+	spells := attacker.Spells()
 	if len(spells) == 0 {
 		fmt.Println("🚫 No conoces ningún hechizo.")
 		return false
@@ -335,7 +476,7 @@ func executeSpellAttack(player *models.Character, enemies []*models.Enemy) bool 
 	selectedSpell := spells[choice-1]
 
 	// Validar costo de Maná (Manejo de Errores - Semana 5)
-	err := player.SpendMP(selectedSpell.MPCost())
+	err := attacker.SpendMP(selectedSpell.MPCost())
 	if err != nil {
 		fmt.Printf("❌ %s\n", err)
 		return false
@@ -345,41 +486,42 @@ func executeSpellAttack(player *models.Character, enemies []*models.Enemy) bool 
 	case "Damage":
 		target := selectTarget(enemies)
 		if target == nil {
-			player.RestoreMP(selectedSpell.MPCost()) // se cancela el hechizo, se devuelve el maná
+			attacker.RestoreMP(selectedSpell.MPCost()) // se cancela el hechizo, se devuelve el maná
 			return false
 		}
 
-		attackPower := player.EffectiveMagicAttack() + selectedSpell.Power()
+		attackPower := attacker.EffectiveMagicAttack() + selectedSpell.Power()
 
 		// ApplyDamage polimórfico: el hechizo ataca al Combatant enemigo (Semana 6).
 		// Un hechizo siempre es daño Mágico, así que golpea la Defensa Mágica.
 		finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target, models.MoveKindMagic)
 
-		fmt.Printf("🔮 ¡Lanzas %s! Infliges %d puntos de daño mágico a %s.\n", selectedSpell.Name(), finalDamage, target.Name())
+		fmt.Printf("🔮 ¡%s lanza %s! Infliges %d puntos de daño mágico a %s.\n", attacker.Name(), selectedSpell.Name(), finalDamage, target.Name())
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
 		checkBossEnrage(target)
 
 	case "Heal":
-		healAmount := selectedSpell.Power() + player.EffectiveMagicAttack()
-		player.Heal(healAmount)
-		fmt.Printf("✨ ¡Lanzas %s y restauras %d puntos de Vida!\n", selectedSpell.Name(), healAmount)
+		healAmount := selectedSpell.Power() + attacker.EffectiveMagicAttack()
+		attacker.Heal(healAmount)
+		fmt.Printf("✨ ¡%s lanza %s y restaura %d puntos de Vida!\n", attacker.Name(), selectedSpell.Name(), healAmount)
 
 	case "Buff":
-		player.AddStatusEffect(models.NewStatusEffect("Furia de Batalla", models.StatusBuffPhysicalAttack, models.ElementNone, selectedSpell.Power(), 3))
-		fmt.Printf("💪 ¡Lanzas %s! Ganas [Furia de Batalla] (+%d Ataque Físico durante 3 turnos).\n", selectedSpell.Name(), selectedSpell.Power())
+		attacker.AddStatusEffect(models.NewStatusEffect("Furia de Batalla", models.StatusBuffPhysicalAttack, models.ElementNone, selectedSpell.Power(), 3))
+		fmt.Printf("💪 ¡%s lanza %s! Gana [Furia de Batalla] (+%d Ataque Físico durante 3 turnos).\n", attacker.Name(), selectedSpell.Name(), selectedSpell.Power())
 	}
 
 	return true
 }
 
-// executeUseItem usa una poción desde el menú de combate
-func executeUseItem(player *models.Character) bool {
-	bag := player.Bag()
+// executeUseItem usa un consumible de la mochila compartida del party, eligiendo sobre
+// qué aliado se aplica su efecto.
+func executeUseItem(party *models.Party) bool {
+	bag := party.Bag()
 	consumables := make([]int, 0) // Guardar índices originales
 
-	fmt.Println("\n--- CONSUMIBLES EN MOCHILA ---")
+	fmt.Println("\n--- CONSUMIBLES EN LA MOCHILA DEL PARTY ---")
 	count := 1
 	for idx, item := range bag {
 		if item.IsConsumable() {
@@ -390,7 +532,7 @@ func executeUseItem(player *models.Character) bool {
 	}
 
 	if len(consumables) == 0 {
-		fmt.Println("🚫 No tienes consumibles disponibles en la mochila.")
+		fmt.Println("🚫 No hay consumibles disponibles en la mochila del party.")
 		return false
 	}
 	fmt.Println(" [0] Cancelar")
@@ -403,22 +545,27 @@ func executeUseItem(player *models.Character) bool {
 		return false
 	}
 
+	target := selectAllyTarget(party)
+	if target == nil {
+		return false
+	}
+
 	realIdx := consumables[choice-1]
-	item, err := player.RemoveFromBag(realIdx)
+	item, err := party.RemoveFromBag(realIdx)
 	if err == nil {
-		fmt.Println(" ", item.Use(player))
+		fmt.Println(" ", item.Use(target))
 		return true
 	}
 
 	return false
 }
 
-// executeSwapWeapon cambia el arma en pleno combate
-func executeSwapWeapon(player *models.Character) bool {
-	bag := player.Bag()
+// executeSwapWeapon cambia el arma equipada de un aliado, tomándola de la mochila del party
+func executeSwapWeapon(attacker *models.Character, party *models.Party) bool {
+	bag := party.Bag()
 	weapons := make([]int, 0)
 
-	fmt.Println("\n--- ARMAS DISPONIBLES EN MOCHILA ---")
+	fmt.Println("\n--- ARMAS DISPONIBLES EN LA MOCHILA DEL PARTY ---")
 	count := 1
 	for idx, item := range bag {
 		if item.IsWeapon() {
@@ -429,7 +576,7 @@ func executeSwapWeapon(player *models.Character) bool {
 	}
 
 	if len(weapons) == 0 {
-		fmt.Println("🚫 No tienes otras armas en tu mochila.")
+		fmt.Println("🚫 No hay otras armas en la mochila del party.")
 		return false
 	}
 	fmt.Println(" [0] Cancelar")
@@ -443,27 +590,30 @@ func executeSwapWeapon(player *models.Character) bool {
 	}
 
 	realIdx := weapons[choice-1]
-	item, err := player.RemoveFromBag(realIdx)
-	if err == nil {
-		errEquip := player.EquipWeapon(&item)
-		if errEquip != nil {
-			fmt.Println("❌ Error:", errEquip)
-			player.AddToBag(item)
-			return false
-		}
-		fmt.Printf("🗡️ ¡Cambiaste tu equipamiento! Ahora blanches: %s\n", item.Name())
-		return true
+	item, err := party.RemoveFromBag(realIdx)
+	if err != nil {
+		return false
 	}
 
-	return false
+	displaced, errEquip := attacker.EquipWeapon(&item)
+	if errEquip != nil {
+		fmt.Println("❌ Error:", errEquip)
+		party.AddToBag(item)
+		return false
+	}
+	if displaced != nil {
+		party.AddToBag(*displaced)
+	}
+	fmt.Printf("🗡️ ¡%s cambia de equipamiento! Ahora blande: %s\n", attacker.Name(), item.Name())
+	return true
 }
 
-// executeSwapArmor cambia la armadura en pleno combate
-func executeSwapArmor(player *models.Character) bool {
-	bag := player.Bag()
+// executeSwapArmor cambia la armadura equipada de un aliado, tomándola de la mochila del party
+func executeSwapArmor(attacker *models.Character, party *models.Party) bool {
+	bag := party.Bag()
 	armors := make([]int, 0)
 
-	fmt.Println("\n--- ARMADURAS DISPONIBLES EN MOCHILA ---")
+	fmt.Println("\n--- ARMADURAS DISPONIBLES EN LA MOCHILA DEL PARTY ---")
 	count := 1
 	for idx, item := range bag {
 		if item.IsArmor() {
@@ -474,7 +624,7 @@ func executeSwapArmor(player *models.Character) bool {
 	}
 
 	if len(armors) == 0 {
-		fmt.Println("🚫 No tienes otras armaduras en tu mochila.")
+		fmt.Println("🚫 No hay otras armaduras en la mochila del party.")
 		return false
 	}
 	fmt.Println(" [0] Cancelar")
@@ -488,37 +638,40 @@ func executeSwapArmor(player *models.Character) bool {
 	}
 
 	realIdx := armors[choice-1]
-	item, err := player.RemoveFromBag(realIdx)
-	if err == nil {
-		errEquip := player.EquipArmor(&item)
-		if errEquip != nil {
-			fmt.Println("❌ Error:", errEquip)
-			player.AddToBag(item)
-			return false
-		}
-		fmt.Printf("🛡️ ¡Cambiaste tu armadura! Ahora vistes: %s\n", item.Name())
-		return true
+	item, err := party.RemoveFromBag(realIdx)
+	if err != nil {
+		return false
 	}
 
-	return false
+	displaced, errEquip := attacker.EquipArmor(&item)
+	if errEquip != nil {
+		fmt.Println("❌ Error:", errEquip)
+		party.AddToBag(item)
+		return false
+	}
+	if displaced != nil {
+		party.AddToBag(*displaced)
+	}
+	fmt.Printf("🛡️ ¡%s cambia de armadura! Ahora viste: %s\n", attacker.Name(), item.Name())
+	return true
 }
 
 // enemyTurn ejecuta el turno de IA de un enemigo: elige uno de sus movimientos (ataque
-// físico, ataque mágico elemental, auto-buff o debuff al jugador) según su peso relativo.
+// físico, ataque mágico elemental, auto-buff o debuff al objetivo) según su peso relativo.
 // A diferencia del resto del motor de combate, aquí se usa *models.Enemy concreto en vez
 // de models.Combatant: elegir un movimiento es una capacidad específica de la IA enemiga
-// que no tiene sentido pedirle al jugador (él elige sus acciones desde el menú). El resto
+// que no tiene sentido pedirle a un aliado (ellos eligen su acción desde el menú). El resto
 // de funciones polimórficas (ApplyDamage, PrintCombatStatus) siguen operando sobre Combatant.
 func enemyTurn(attacker *models.Enemy, defender models.Combatant) {
 	move := attacker.ChooseMove()
-	fmt.Printf("\n👾 %s usa [%s]...\n", attacker.Name(), move.Name())
+	fmt.Printf("\n👾 %s usa [%s] contra %s...\n", attacker.Name(), move.Name(), defender.Name())
 
 	switch move.Kind() {
 	case models.MoveKindPhysical:
 		variance := 0.85 + (rand.Float64() * 0.30)
 		attackPower := int(float64(attacker.PhysicalAttack()) * variance)
 		finalDamage, elemMsg := models.ApplyDamage(attacker.Element(), attackPower, defender, models.MoveKindPhysical)
-		fmt.Printf("💥 %s te inflige %d puntos de daño físico.\n", attacker.Name(), finalDamage)
+		fmt.Printf("💥 %s inflige %d puntos de daño físico a %s.\n", attacker.Name(), finalDamage, defender.Name())
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
@@ -526,7 +679,7 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant) {
 	case models.MoveKindMagic:
 		attackPower := attacker.MagicAttack() + move.Power()
 		finalDamage, elemMsg := models.ApplyDamage(move.Element(), attackPower, defender, models.MoveKindMagic)
-		fmt.Printf("💥 %s te inflige %d puntos de daño mágico.\n", attacker.Name(), finalDamage)
+		fmt.Printf("💥 %s inflige %d puntos de daño mágico a %s.\n", attacker.Name(), finalDamage, defender.Name())
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
@@ -537,6 +690,6 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant) {
 
 	case models.MoveKindDebuff:
 		defender.AddStatusEffect(models.NewStatusEffect(move.Name(), move.StatusKind(), move.Element(), move.Power(), move.Duration()))
-		fmt.Printf("☠️ ¡%s te aflige con [%s]!\n", attacker.Name(), move.Name())
+		fmt.Printf("☠️ ¡%s aflige a %s con [%s]!\n", attacker.Name(), defender.Name(), move.Name())
 	}
 }
