@@ -5,20 +5,32 @@ import (
 	"rpg-project/models"
 )
 
-// OpenInventory muestra la interfaz interactiva para manipular la mochila del héroe
-func OpenInventory(player *models.Character) {
+// OpenInventory muestra la interfaz interactiva para manipular la mochila compartida del
+// party y el equipo individual de cada uno de sus miembros (Bloque 3): el oro y los
+// objetos son de todo el party, pero equipar un arma o armadura sigue siendo una decisión
+// sobre un personaje concreto.
+func OpenInventory(party *models.Party) {
+	if party.Size() == 0 {
+		fmt.Println("\n🚫 Tu party no tiene personajes. Ve a 'Gestionar Roster y Party' primero.")
+		return
+	}
+
 	for {
-		bag := player.Bag()
+		bag := party.Bag()
 
 		fmt.Println("\n=============================================")
-		fmt.Printf("🎒 INVENTARIO Y EQUIPAMIENTO DE %s\n", player.Name())
+		fmt.Println("🎒 INVENTARIO Y EQUIPAMIENTO DEL PARTY")
 		fmt.Println("=============================================")
-		fmt.Printf("🗡️  Arma Equipada:     %s\n", getEquipmentName(player.Weapon()))
-		fmt.Printf("🛡️  Armadura Equipada: %s\n", getEquipmentName(player.Armor()))
+		fmt.Printf("💰 Oro del party: %d\n", party.Gold())
+		fmt.Println("---------------------------------------------")
+		for _, m := range party.Members() {
+			fmt.Printf(" %-12s (Nivel %2d) | 🗡️ %s | 🛡️ %s\n",
+				m.Name(), m.Level(), getEquipmentName(m.Weapon()), getEquipmentName(m.Armor()))
+		}
 		fmt.Println("---------------------------------------------")
 
 		if len(bag) == 0 {
-			fmt.Println("🚫 Tu mochila está completamente vacía.")
+			fmt.Println("🚫 La mochila del party está completamente vacía.")
 			fmt.Println("=============================================")
 			fmt.Println(" Presiona Enter para regresar...")
 			var dummy string
@@ -49,11 +61,11 @@ func OpenInventory(player *models.Character) {
 		selectedItem := bag[itemIdx]
 
 		// Sub-menú de acción para el ítem seleccionado
-		fmt.Printf("\n--- ¿Qué deseas hacer con [%s]? ---\n", selectedItem.Name())
+		fmt.Printf("\n--- ¿Qué desean hacer con [%s]? ---\n", selectedItem.Name())
 		if selectedItem.IsConsumable() {
-			fmt.Println(" 1. Usar consumible")
+			fmt.Println(" 1. Usar consumible sobre un miembro del party")
 		} else {
-			fmt.Println(" 1. Equipar objeto")
+			fmt.Println(" 1. Equipar en un miembro del party")
 		}
 		fmt.Println(" 2. Descartar de la mochila")
 		fmt.Println(" 0. Cancelar")
@@ -64,43 +76,54 @@ func OpenInventory(player *models.Character) {
 
 		switch subChoice {
 		case 1:
+			member := selectPartyMember(party.Members(), "--- ¿SOBRE QUIÉN? ---")
+			if member == nil {
+				continue
+			}
+
 			if selectedItem.IsConsumable() {
 				// Usar consumible (Usable — Semana 6 Polimorfismo)
-				item, err := player.RemoveFromBag(itemIdx)
+				item, err := party.RemoveFromBag(itemIdx)
 				if err == nil {
-					fmt.Println(" ", item.Use(player))
+					fmt.Println(" ", item.Use(member))
 				}
 			} else if selectedItem.IsWeapon() {
 				// Equipar Arma
-				item, err := player.RemoveFromBag(itemIdx)
+				item, err := party.RemoveFromBag(itemIdx)
 				if err == nil {
-					errEquip := player.EquipWeapon(&item)
+					displaced, errEquip := member.EquipWeapon(&item)
 					if errEquip != nil {
 						fmt.Println("❌ Error:", errEquip)
-						player.AddToBag(item) // Devolver a la mochila en caso de falla
+						party.AddToBag(item) // Devolver a la mochila en caso de falla
 					} else {
-						fmt.Printf("⚔️ ¡Has equipado %s como tu nueva arma!\n", item.Name())
+						if displaced != nil {
+							party.AddToBag(*displaced)
+						}
+						fmt.Printf("⚔️ ¡%s equipó %s como su nueva arma!\n", member.Name(), item.Name())
 					}
 				}
 			} else if selectedItem.IsArmor() {
 				// Equipar Armadura
-				item, err := player.RemoveFromBag(itemIdx)
+				item, err := party.RemoveFromBag(itemIdx)
 				if err == nil {
-					errEquip := player.EquipArmor(&item)
+					displaced, errEquip := member.EquipArmor(&item)
 					if errEquip != nil {
 						fmt.Println("❌ Error:", errEquip)
-						player.AddToBag(item)
+						party.AddToBag(item)
 					} else {
-						fmt.Printf("🛡️ ¡Has equipado %s como tu nueva armadura!\n", item.Name())
+						if displaced != nil {
+							party.AddToBag(*displaced)
+						}
+						fmt.Printf("🛡️ ¡%s equipó %s como su nueva armadura!\n", member.Name(), item.Name())
 					}
 				}
 			}
 
 		case 2:
 			// Descartar
-			removed, err := player.RemoveFromBag(itemIdx)
+			removed, err := party.RemoveFromBag(itemIdx)
 			if err == nil {
-				fmt.Printf("🗑️ Has descartado [%s] de tu mochila.\n", removed.Name())
+				fmt.Printf("🗑️ El party descartó [%s] de la mochila.\n", removed.Name())
 			}
 		}
 	}
@@ -111,4 +134,30 @@ func getEquipmentName(item *models.Item) string {
 		return "(Ninguno)"
 	}
 	return item.Name()
+}
+
+// selectPartyMember pide elegir un miembro del party de una lista dada (equipar un
+// objeto, usar un consumible, ver el diario de misiones de quién, etc.). Si solo hay un
+// candidato, lo retorna directo sin preguntar.
+func selectPartyMember(members []*models.Character, prompt string) *models.Character {
+	if len(members) == 0 {
+		return nil
+	}
+	if len(members) == 1 {
+		return members[0]
+	}
+
+	fmt.Println("\n" + prompt)
+	for idx, m := range members {
+		fmt.Printf(" [%d] %s (%s) — Nivel %d — HP: %d/%d\n", idx+1, m.Name(), m.Class(), m.Level(), m.HP(), m.MaxHP())
+	}
+	fmt.Println(" [0] Cancelar")
+	fmt.Print("Selecciona: ")
+
+	var choice int
+	_, err := fmt.Scan(&choice)
+	if err != nil || choice < 1 || choice > len(members) {
+		return nil
+	}
+	return members[choice-1]
 }

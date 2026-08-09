@@ -5,17 +5,30 @@ import (
 	"rpg-project/models"
 )
 
-// ShowQuests despliega el diario de misiones: activas, completadas y permite
-// reclamar la recompensa de las que ya se cumplieron.
-func ShowQuests(player *models.Character) {
+// ShowQuests despliega el diario de misiones de un miembro del party: activas,
+// completadas y permite reclamar la recompensa de las que ya se cumplieron. Las misiones
+// siguen siendo personales de cada personaje (Bloque 3 no las toca), así que si el party
+// tiene más de un integrante primero se elige de quién ver el diario; la recompensa
+// reclamada va al fondo común y a la mochila compartida del party.
+func ShowQuests(party *models.Party) {
+	if party.Size() == 0 {
+		fmt.Println("\n🚫 Tu party no tiene personajes. Ve a 'Gestionar Roster y Party' primero.")
+		return
+	}
+
+	member := selectPartyMember(party.Members(), "--- ¿DE QUÉ PERSONAJE QUIERES VER LAS MISIONES? ---")
+	if member == nil {
+		return
+	}
+
 	for {
-		quests := player.Quests()
+		quests := member.Quests()
 
 		fmt.Println("\n=============================================")
-		fmt.Println("📜 DIARIO DE MISIONES")
+		fmt.Printf("📜 DIARIO DE MISIONES — %s\n", member.Name())
 		fmt.Println("=============================================")
 		if len(quests) == 0 {
-			fmt.Println("🚫 No tienes misiones registradas.")
+			fmt.Println("🚫 No tiene misiones registradas.")
 		} else {
 			for idx, q := range quests {
 				fmt.Printf(" [%d] %s\n", idx+1, q.StatusString())
@@ -37,10 +50,10 @@ func ShowQuests(player *models.Character) {
 			continue
 		}
 
-		if err := player.ClaimQuestReward(choice - 1); err != nil {
+		if err := member.ClaimQuestReward(choice-1, party); err != nil {
 			fmt.Println("❌", err)
 			continue
 		}
-		fmt.Println("💰 ¡Recompensa reclamada con éxito!")
+		fmt.Println("💰 ¡Recompensa reclamada al fondo del party con éxito!")
 	}
 }

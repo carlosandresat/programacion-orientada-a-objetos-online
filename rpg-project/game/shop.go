@@ -5,18 +5,24 @@ import (
 	"rpg-project/models"
 )
 
-// OpenShop maneja la compra y venta de objetos
-func OpenShop(player *models.Character) {
+// OpenShop maneja la compra y venta de objetos contra el fondo común y la mochila
+// compartida del party (Bloque 3).
+func OpenShop(party *models.Party) {
+	if party.Size() == 0 {
+		fmt.Println("\n🚫 Tu party no tiene personajes. Ve a 'Gestionar Roster y Party' primero.")
+		return
+	}
+
 	catalog := models.GetShopCatalog()
 
 	for {
 		fmt.Println("\n=============================================")
 		fmt.Println("🏪 TIENDA DE ARMAS, EQUIPO Y OBJETOS")
 		fmt.Println("=============================================")
-		fmt.Printf("💰 Tu Oro Disponible: %d Monedas de Oro\n", player.Gold())
+		fmt.Printf("💰 Oro Disponible del Party: %d Monedas de Oro\n", party.Gold())
 		fmt.Println("---------------------------------------------")
 		fmt.Println(" 1. Comprar Objetos")
-		fmt.Println(" 2. Vender Objetos de tu Mochila")
+		fmt.Println(" 2. Vender Objetos de la Mochila del Party")
 		fmt.Println(" 0. Volver al menú principal")
 		fmt.Println("---------------------------------------------")
 		fmt.Print("Selecciona una opción: ")
@@ -29,21 +35,21 @@ func OpenShop(player *models.Character) {
 
 		switch option {
 		case 1:
-			buyMenu(player, catalog)
+			buyMenu(party, catalog)
 		case 2:
-			sellMenu(player)
+			sellMenu(party)
 		}
 	}
 }
 
-func buyMenu(player *models.Character, catalog []models.Item) {
+func buyMenu(party *models.Party, catalog []models.Item) {
 	fmt.Println("\n--- CATÁLOGO DE LA TIENDA ---")
 	for idx, item := range catalog {
 		fmt.Printf(" [%d] %s\n", idx+1, item.Description())
 	}
 	fmt.Println(" [0] Cancelar")
 	fmt.Println("---------------------------------------------")
-	fmt.Print("¿Qué deseas comprar? ")
+	fmt.Print("¿Qué desea comprar el party? ")
 
 	var choice int
 	fmt.Scan(&choice)
@@ -55,32 +61,32 @@ func buyMenu(player *models.Character, catalog []models.Item) {
 	selectedItem := catalog[choice-1]
 
 	// Intento de compra con validación de oro (Manejo de Errores - Semana 5)
-	err := player.SpendGold(selectedItem.Price())
+	err := party.SpendGold(selectedItem.Price())
 	if err != nil {
 		fmt.Printf("❌ Error al comprar: %s\n", err)
 		return
 	}
 
-	// Agregar a la mochila
-	player.AddToBag(selectedItem)
-	fmt.Printf("🎉 ¡Felicidades! Compraste [%s] por %d de oro.\n", selectedItem.Name(), selectedItem.Price())
+	// Agregar a la mochila compartida
+	party.AddToBag(selectedItem)
+	fmt.Printf("🎉 ¡El party compró [%s] por %d de oro!\n", selectedItem.Name(), selectedItem.Price())
 }
 
-func sellMenu(player *models.Character) {
-	bag := player.Bag()
+func sellMenu(party *models.Party) {
+	bag := party.Bag()
 	if len(bag) == 0 {
-		fmt.Println("🚫 No tienes objetos en tu mochila para vender.")
+		fmt.Println("🚫 No hay objetos en la mochila del party para vender.")
 		return
 	}
 
-	fmt.Println("\n--- TUS OBJETOS EN MOCHILA PARA VENTA ---")
+	fmt.Println("\n--- OBJETOS EN LA MOCHILA DEL PARTY PARA VENTA ---")
 	for idx, item := range bag {
 		sellPrice := item.Price() / 2
 		fmt.Printf(" [%d] %-20s | Precio de Venta: %d Oro\n", idx+1, item.Name(), sellPrice)
 	}
 	fmt.Println(" [0] Cancelar")
 	fmt.Println("---------------------------------------------")
-	fmt.Print("¿Qué deseas vender? ")
+	fmt.Print("¿Qué desea vender el party? ")
 
 	var choice int
 	fmt.Scan(&choice)
@@ -90,13 +96,13 @@ func sellMenu(player *models.Character) {
 	}
 
 	itemIdx := choice - 1
-	itemToSell, err := player.RemoveFromBag(itemIdx)
+	itemToSell, err := party.RemoveFromBag(itemIdx)
 	if err != nil {
 		fmt.Println("❌ Error:", err)
 		return
 	}
 
 	sellPrice := itemToSell.Price() / 2
-	player.AddGold(sellPrice)
-	fmt.Printf("💰 Vendiste [%s] y recibiste %d monedas de oro.\n", itemToSell.Name(), sellPrice)
+	party.AddGold(sellPrice)
+	fmt.Printf("💰 El party vendió [%s] y recibió %d monedas de oro.\n", itemToSell.Name(), sellPrice)
 }
