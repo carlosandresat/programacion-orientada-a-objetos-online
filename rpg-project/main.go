@@ -33,7 +33,7 @@ func main() {
 		case 1:
 			// Exploración y Combate Aleatorio
 			enemy := models.GetRandomEnemy(player.Level())
-			victorious := game.StartCombat(player, enemy)
+			victorious := game.StartCombat(player, []*models.Enemy{enemy})
 			if !victorious && !player.IsAlive() {
 				fmt.Println("\n🪦 GAME OVER — Has caído en la mazmorra. ¡Inténtalo de nuevo!")
 				os.Exit(0)

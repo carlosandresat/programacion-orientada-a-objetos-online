@@ -21,9 +21,9 @@ type EnemyMove struct {
 	kind       string
 	element    string
 	statusKind string // solo para Buff/Debuff: qué StatusEffect aplica
-	power      int     // daño (Physical/Magic) o magnitud del efecto (Buff/Debuff)
-	duration   int     // solo para Buff/Debuff: turnos de duración
-	weight     int     // peso relativo para la selección aleatoria ponderada
+	power      int    // daño (Physical/Magic) o magnitud del efecto (Buff/Debuff)
+	duration   int    // solo para Buff/Debuff: turnos de duración
+	weight     int    // peso relativo para la selección aleatoria ponderada
 }
 
 // NewAttackMove construye un movimiento de ataque (Physical o Magic)

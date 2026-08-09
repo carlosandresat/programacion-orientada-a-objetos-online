@@ -36,10 +36,10 @@ func NewStatusEffect(name, kind, element string, magnitude, duration int) Status
 	}
 }
 
-func (s StatusEffect) Name() string      { return s.name }
-func (s StatusEffect) Kind() string      { return s.kind }
-func (s StatusEffect) Element() string   { return s.element }
-func (s StatusEffect) Magnitude() int    { return s.magnitude }
+func (s StatusEffect) Name() string        { return s.name }
+func (s StatusEffect) Kind() string        { return s.kind }
+func (s StatusEffect) Element() string     { return s.element }
+func (s StatusEffect) Magnitude() int      { return s.magnitude }
 func (s StatusEffect) RemainingTurns() int { return s.remaining }
 
 // tickDown reduce en un turno la duración restante (helper no exportado)

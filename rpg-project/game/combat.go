@@ -6,99 +6,132 @@ import (
 	"rpg-project/models"
 )
 
-// StartCombat ejecuta el loop de combate por turnos entre el héroe y un enemigo
-func StartCombat(player *models.Character, enemy *models.Enemy) bool {
+// StartCombat ejecuta el loop de combate por turnos entre el héroe y uno o varios
+// enemigos (oleada). Los jefes siempre llegan como un slice de un solo elemento.
+func StartCombat(player *models.Character, enemies []*models.Enemy) bool {
 	fmt.Println("\n=======================================================")
-	fmt.Printf("⚔️  ¡UN ENEMIGO APARECE!  ⚔️\n")
-	fmt.Printf("¡Te enfrentas a: %s!\n", enemy.StatusString())
+	if len(enemies) == 1 {
+		fmt.Println("⚔️  ¡UN ENEMIGO APARECE!  ⚔️")
+	} else {
+		fmt.Printf("⚔️  ¡UNA OLEADA DE %d ENEMIGOS APARECE!  ⚔️\n", len(enemies))
+	}
+	for _, e := range enemies {
+		fmt.Printf("¡Te enfrentas a: %s!\n", e.StatusString())
+	}
 	fmt.Println("=======================================================")
 
 	// Presentación del combate con barras de vida visuales (polimorfismo - Semana 6)
-	// PrintCombatStatus acepta cualquier Combatant: Character o Enemy
 	fmt.Println("\n--- ESTADO INICIAL ---")
 	models.PrintCombatStatus(player)
-	models.PrintCombatStatus(enemy)
+	printEnemyGroup(enemies)
 	fmt.Println("-------------------------------------------------------")
 	turn := 1
 
-	for player.IsAlive() && enemy.IsAlive() {
+	for player.IsAlive() && anyAlive(enemies) {
 		fmt.Printf("\n--- TURNO %d ---\n", turn)
-		
+
+		// Fase de efectos de estado del jugador: se captura el aturdimiento ANTES
+		// de reducir la duración, para que un Stun aplicado el turno anterior sí
+		// bloquee esta acción (y quede expirado para el turno siguiente).
+		playerStunned := player.HasStatus(models.StatusStun)
+		for _, msg := range player.TickStatusEffects() {
+			fmt.Println(" ", msg)
+		}
+		if !player.IsAlive() {
+			fmt.Println("\n💀 ¡HAS SIDO DERROTADO EN COMBATE!")
+			return false
+		}
+
 		// Mostrar barras de vida usando la función polimórfica (Semana 6 — Combatant)
 		models.PrintCombatStatus(player)
-		models.PrintCombatStatus(enemy)
+		printEnemyGroup(enemies)
 		fmt.Printf("🦵 Maná: %d/%d\n", player.MP(), player.MaxMP())
 		fmt.Println("-------------------------------------------------------")
-		fmt.Println("1. ⚔️  Atacar con Arma")
-		fmt.Println("2. 🔮 Lanzar Hechizo")
-		fmt.Println("3. 🧪 Usar Consumible de Mochila")
-		fmt.Println("4. 🗡️  Cambiar Arma Equipada")
-		fmt.Println("5. 🛡️  Cambiar Armadura Equipada")
-		fmt.Println("6. 🏃 Huir del Combate")
-		fmt.Println("-------------------------------------------------------")
-		fmt.Print("¿Qué acción deseas tomar?: ")
-
-		var choice int
-		_, err := fmt.Scan(&choice)
-		if err != nil {
-			choice = 1 // Por defecto atacar si ingresa algo inválido
-		}
 
 		turnExecuted := false
 
-		switch choice {
-		case 1:
-			// ACCIÓN 1: ATACAR CON ARMA
-			turnExecuted = executePhysicalAttack(player, enemy)
-
-		case 2:
-			// ACCIÓN 2: LANZAR HECHIZO
-			turnExecuted = executeSpellAttack(player, enemy)
-
-		case 3:
-			// ACCIÓN 3: USAR CONSUMIBLE
-			turnExecuted = executeUseItem(player)
-
-		case 4:
-			// ACCIÓN 4: CAMBIAR ARMA
-			turnExecuted = executeSwapWeapon(player)
-
-		case 5:
-			// ACCIÓN 5: CAMBIAR ARMADURA
-			turnExecuted = executeSwapArmor(player)
-
-		case 6:
-			// ACCIÓN 6: HUIR
-			if rand.Float64() < 0.40 {
-				fmt.Println("🏃💨 ¡Lograste huir del combate exitosamente!")
-				return false
-			}
-			fmt.Println("❌ ¡Intentaste huir pero el enemigo te bloqueó el paso!")
+		if playerStunned {
+			fmt.Println("😵 ¡Estás aturdido y no puedes actuar este turno!")
 			turnExecuted = true
+		} else {
+			fmt.Println("1. ⚔️  Atacar con Arma")
+			fmt.Println("2. 🔮 Lanzar Hechizo")
+			fmt.Println("3. 🧪 Usar Consumible de Mochila")
+			fmt.Println("4. 🗡️  Cambiar Arma Equipada")
+			fmt.Println("5. 🛡️  Cambiar Armadura Equipada")
+			fmt.Println("6. 🏃 Huir del Combate")
+			fmt.Println("-------------------------------------------------------")
+			fmt.Print("¿Qué acción deseas tomar?: ")
+
+			var choice int
+			_, err := fmt.Scan(&choice)
+			if err != nil {
+				choice = 1 // Por defecto atacar si ingresa algo inválido
+			}
+
+			switch choice {
+			case 1:
+				// ACCIÓN 1: ATACAR CON ARMA
+				turnExecuted = executePhysicalAttack(player, enemies)
+
+			case 2:
+				// ACCIÓN 2: LANZAR HECHIZO
+				turnExecuted = executeSpellAttack(player, enemies)
+
+			case 3:
+				// ACCIÓN 3: USAR CONSUMIBLE
+				turnExecuted = executeUseItem(player)
+
+			case 4:
+				// ACCIÓN 4: CAMBIAR ARMA
+				turnExecuted = executeSwapWeapon(player)
+
+			case 5:
+				// ACCIÓN 5: CAMBIAR ARMADURA
+				turnExecuted = executeSwapArmor(player)
+
+			case 6:
+				// ACCIÓN 6: HUIR
+				if rand.Float64() < 0.40 {
+					fmt.Println("🏃💨 ¡Lograste huir del combate exitosamente!")
+					return false
+				}
+				fmt.Println("❌ ¡Intentaste huir pero el enemigo te bloqueó el paso!")
+				turnExecuted = true
+			}
 		}
 
 		if !turnExecuted {
 			continue // No cuenta el turno si canceló un menú
 		}
 
-		// Verificar si el enemigo fue derrotado
-		if !enemy.IsAlive() {
-			fmt.Println("\n=======================================================")
-			fmt.Printf("🎉 ¡VICTORIA! Has derrotado a %s.\n", enemy.Name())
-			fmt.Printf("💰 Recompensa: +%d Oro | ⭐ XP: +%d\n", enemy.GoldReward(), enemy.XPReward())
-			fmt.Println("=======================================================")
-
-			player.AddGold(enemy.GoldReward())
-			leveledUp := player.GainXP(enemy.XPReward())
-			if leveledUp {
-				fmt.Printf("🌟 ¡NIVEL ALCANZADO! Ahora eres Nivel %d.\n", player.Level())
-				fmt.Println("✨ Tus atributos máximos de Vida y Maná han aumentado.")
-			}
+		// Verificar si todos los enemigos fueron derrotados
+		if !anyAlive(enemies) {
+			reportVictory(player, enemies)
 			return true
 		}
 
-		// TURNO DEL ENEMIGO (Semana 6: pasa Combatants, no tipos concretos)
-		enemyTurn(enemy, player)
+		// TURNOS DE LOS ENEMIGOS: cada enemigo vivo actúa en secuencia (sin goroutines
+		// — la resolución concurrente de oleadas queda reservada para la Semana 7).
+		for _, e := range enemies {
+			if !e.IsAlive() || !player.IsAlive() {
+				continue
+			}
+
+			enemyStunned := e.HasStatus(models.StatusStun)
+			for _, msg := range e.TickStatusEffects() {
+				fmt.Println(" ", msg)
+			}
+			if !e.IsAlive() {
+				continue // un efecto de daño por turno lo derrotó antes de actuar
+			}
+			if enemyStunned {
+				fmt.Printf("😵 ¡%s está aturdido y no puede actuar!\n", e.Name())
+				continue
+			}
+
+			enemyTurn(e, player)
+		}
 
 		// Verificar si el jugador fue derrotado
 		if !player.IsAlive() {
@@ -112,8 +145,93 @@ func StartCombat(player *models.Character, enemy *models.Enemy) bool {
 	return player.IsAlive()
 }
 
+// printEnemyGroup muestra el estado de todos los enemigos vivos del encuentro
+func printEnemyGroup(enemies []*models.Enemy) {
+	for _, e := range enemies {
+		if e.IsAlive() {
+			models.PrintCombatStatus(e)
+		}
+	}
+}
+
+func aliveEnemies(enemies []*models.Enemy) []*models.Enemy {
+	alive := make([]*models.Enemy, 0, len(enemies))
+	for _, e := range enemies {
+		if e.IsAlive() {
+			alive = append(alive, e)
+		}
+	}
+	return alive
+}
+
+func anyAlive(enemies []*models.Enemy) bool {
+	return len(aliveEnemies(enemies)) > 0
+}
+
+// selectTarget elige el objetivo de un ataque: si solo queda un enemigo vivo lo
+// retorna directo (mismo flujo que un combate 1v1 de siempre); si hay varios, pregunta.
+func selectTarget(enemies []*models.Enemy) *models.Enemy {
+	alive := aliveEnemies(enemies)
+	if len(alive) == 0 {
+		return nil
+	}
+	if len(alive) == 1 {
+		return alive[0]
+	}
+
+	fmt.Println("\n--- ELIGE OBJETIVO ---")
+	for idx, e := range alive {
+		fmt.Printf(" [%d] %s (HP: %d/%d)\n", idx+1, e.Name(), e.HP(), e.MaxHP())
+	}
+	fmt.Print("Selecciona el número de objetivo: ")
+
+	var choice int
+	fmt.Scan(&choice)
+
+	if choice < 1 || choice > len(alive) {
+		return nil
+	}
+	return alive[choice-1]
+}
+
+// checkBossEnrage activa la fase de furia de un jefe la primera vez que su HP cae
+// al 50% o menos.
+func checkBossEnrage(enemy *models.Enemy) {
+	if enemy.IsBoss() && enemy.IsAlive() && !enemy.IsEnraged() && enemy.HP() <= enemy.MaxHP()/2 {
+		enemy.Enrage()
+		fmt.Printf("\n🔥🔥 ¡%s entra en FURIA! Su ataque aumenta drásticamente. 🔥🔥\n", enemy.Name())
+	}
+}
+
+// reportVictory suma el oro y la XP de todos los enemigos derrotados en la oleada
+func reportVictory(player *models.Character, enemies []*models.Enemy) {
+	fmt.Println("\n=======================================================")
+	fmt.Println("🎉 ¡VICTORIA! Has derrotado a todos los enemigos.")
+
+	totalGold, totalXP := 0, 0
+	for _, e := range enemies {
+		fmt.Printf(" - %s: +%d Oro | +%d XP\n", e.Name(), e.GoldReward(), e.XPReward())
+		totalGold += e.GoldReward()
+		totalXP += e.XPReward()
+	}
+	fmt.Printf("💰 Recompensa total: +%d Oro | ⭐ XP total: +%d\n", totalGold, totalXP)
+	fmt.Println("=======================================================")
+
+	player.AddGold(totalGold)
+	leveledUp := player.GainXP(totalXP)
+	if leveledUp {
+		fmt.Printf("🌟 ¡NIVEL ALCANZADO! Ahora eres Nivel %d.\n", player.Level())
+		fmt.Println("✨ Tus atributos máximos de Vida y Maná han aumentado.")
+	}
+}
+
 // executePhysicalAttack ejecuta el ataque físico del héroe usando ApplyDamage polimórfico
-func executePhysicalAttack(player *models.Character, enemy *models.Enemy) bool {
+func executePhysicalAttack(player *models.Character, enemies []*models.Enemy) bool {
+	target := selectTarget(enemies)
+	if target == nil {
+		return false
+	}
+
 	weapon := player.Weapon()
 	weaponElement := models.ElementNone
 	if weapon != nil {
@@ -125,22 +243,24 @@ func executePhysicalAttack(player *models.Character, enemy *models.Enemy) bool {
 	attackPower := int(float64(player.EffectiveAttack()) * variance)
 
 	// ApplyDamage es una función polimórfica: recibe Combatant, no *Enemy (Semana 6)
-	finalDamage, elemMsg := models.ApplyDamage(weaponElement, attackPower, enemy)
+	finalDamage, elemMsg := models.ApplyDamage(weaponElement, attackPower, target)
 
-	fmt.Printf("\n⚔️ Atacas a %s causando %d puntos de daño físico.\n", enemy.Name(), finalDamage)
+	fmt.Printf("\n⚔️ Atacas a %s causando %d puntos de daño físico.\n", target.Name(), finalDamage)
 	if elemMsg != "" {
 		fmt.Println("  ", elemMsg)
 	}
 
 	// Efectos Especiales del Arma
 	if weapon != nil && weapon.HasEffect() {
-		applyWeaponEffect(player, enemy, weapon, finalDamage)
+		applyWeaponEffect(player, target, weapon, finalDamage)
 	}
+
+	checkBossEnrage(target)
 
 	return true
 }
 
-// applyWeaponEffect aplica debuffs, lifesteal o drain MP según el tipo de arma
+// applyWeaponEffect aplica debuffs temporales, lifesteal o drain MP según el tipo de arma
 func applyWeaponEffect(player *models.Character, enemy *models.Enemy, weapon *models.Item, damageDealt int) {
 	switch weapon.EffectType() {
 	case models.EffectDebuffDefense:
@@ -167,7 +287,7 @@ func applyWeaponEffect(player *models.Character, enemy *models.Enemy, weapon *mo
 }
 
 // executeSpellAttack permite seleccionar y lanzar un hechizo
-func executeSpellAttack(player *models.Character, enemy *models.Enemy) bool {
+func executeSpellAttack(player *models.Character, enemies []*models.Enemy) bool {
 	spells := player.Spells()
 	if len(spells) == 0 {
 		fmt.Println("🚫 No conoces ningún hechizo.")
@@ -199,16 +319,23 @@ func executeSpellAttack(player *models.Character, enemy *models.Enemy) bool {
 
 	switch selectedSpell.SpellType() {
 	case "Damage":
+		target := selectTarget(enemies)
+		if target == nil {
+			player.RestoreMP(selectedSpell.MPCost()) // se cancela el hechizo, se devuelve el maná
+			return false
+		}
+
 		magicBonus := player.MagicPowerBonus()
 		attackPower := selectedSpell.Power() + magicBonus
-		
+
 		// ApplyDamage polimórfico: el hechizo ataca al Combatant enemigo (Semana 6)
-		finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, enemy)
-		
-		fmt.Printf("🔮 ¡Lanzas %s! Infliges %d puntos de daño mágico a %s.\n", selectedSpell.Name(), finalDamage, enemy.Name())
+		finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target)
+
+		fmt.Printf("🔮 ¡Lanzas %s! Infliges %d puntos de daño mágico a %s.\n", selectedSpell.Name(), finalDamage, target.Name())
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
+		checkBossEnrage(target)
 
 	case "Heal":
 		healAmount := selectedSpell.Power() + player.MagicPowerBonus()
