@@ -24,10 +24,8 @@ type Character struct {
 	magicDefense    int
 	speed           int // Decide el orden de turno a partir del Bloque 3 (Semana 6)
 
-	gold   int
 	weapon *Item   // Struct Composition (Semana 4)
 	armor  *Item   // Struct Composition
-	bag    []Item  // Slice de Structs (Semana 3 & 4)
 	spells []Spell // Slice de Structs (Semana 3 & 4)
 
 	statusEffects []StatusEffect // Efectos de estado activos (Ampliación Pre-Semana 7)
@@ -38,6 +36,11 @@ type Character struct {
 	fleetFootedPercent int // Bonus permanente a la probabilidad de huir, talento "Pies Ligeros" (%)
 
 	quests []Quest // Misiones activas y completadas (Ampliación Pre-Semana 7)
+
+	// starterKitGranted evita que un personaje reciba dos veces el oro y las pociones
+	// iniciales de su clase si sale y vuelve a entrar al party (ver Party.Add, Bloque 3):
+	// el oro y la mochila ahora son del party, no del héroe individual.
+	starterKitGranted bool
 }
 
 // Constructor NewCharacter instancía un héroe según su clase elegida
@@ -48,7 +51,6 @@ func NewCharacter(name, class string) *Character {
 		level:    1,
 		xp:       0,
 		xpToNext: 100,
-		bag:      make([]Item, 0),
 		spells:   make([]Spell, 0),
 	}
 
@@ -69,7 +71,6 @@ func NewCharacter(name, class string) *Character {
 	c.physicalDefense = def.PhysicalDefense
 	c.magicDefense = def.MagicDefense
 	c.speed = def.Speed
-	c.gold = def.Gold
 
 	// Equipamiento inicial de la clase
 	c.weapon, c.armor = def.BuildEquipment()
@@ -79,11 +80,11 @@ func NewCharacter(name, class string) *Character {
 		c.LearnSpell(spell)
 	}
 
-	// Consumibles iniciales. Ya no se aprende un "Curación Menor" universal (Bloque
-	// 2): cada clase trae su propio kit de hechizos vía def.BuildSpells, y solo
-	// Mago Blanco y Paladín arrancan con curación mágica real.
-	c.AddToBag(NewItem("Poción de Vida", CategoryConsumable, 30, 20))
-	c.AddToBag(NewItem("Poción de Vida", CategoryConsumable, 30, 20))
+	// Cada clase trae su propio kit de hechizos vía def.BuildSpells; solo Mago Blanco y
+	// Paladín arrancan con curación mágica real (Bloque 2). El oro y las pociones
+	// iniciales ya no se asignan aquí: se otorgan una sola vez al unirse al party activo,
+	// que es quien posee el oro y la mochila compartidos (ver StarterKit y Party.Add,
+	// Bloque 3).
 
 	// Misiones iniciales (Ampliación Pre-Semana 7)
 	potionReward := NewItem("Poción de Vida", CategoryConsumable, 30, 20)
@@ -96,6 +97,21 @@ func NewCharacter(name, class string) *Character {
 	c.AddQuest(NewQuest("El Desafío del Dragón", "Derrota al Gran Dragón Carmesí", "Gran Dragón Carmesí", 1, 200, &dragonScalesReward))
 
 	return c
+}
+
+// StarterKit devuelve el oro y las pociones iniciales de una clase. Antes se asignaban
+// directamente en NewCharacter; ahora se entregan al fondo común del party la primera vez
+// que el personaje se une a uno (ver Party.Add), porque el oro y la mochila son
+// compartidos por todo el party y ya no le pertenecen al héroe individual (Bloque 3).
+func StarterKit(class string) (gold int, items []Item) {
+	def, ok := ClassRegistry[class]
+	if !ok {
+		def = defaultClassDefinition
+	}
+	return def.Gold, []Item{
+		NewItem("Poción de Vida", CategoryConsumable, 30, 20),
+		NewItem("Poción de Vida", CategoryConsumable, 30, 20),
+	}
 }
 
 // Getters (Semana 5 Encapsulación)
@@ -132,10 +148,8 @@ func (c *Character) BasePhysicalDefense() int { return c.physicalDefense }
 func (c *Character) BaseMagicDefense() int    { return c.magicDefense }
 func (c *Character) BaseSpeed() int           { return c.speed }
 
-func (c *Character) Gold() int       { return c.gold }
 func (c *Character) Weapon() *Item   { return c.weapon }
 func (c *Character) Armor() *Item    { return c.armor }
-func (c *Character) Bag() []Item     { return c.bag }
 func (c *Character) Spells() []Spell { return c.spells }
 func (c *Character) IsAlive() bool   { return c.hp > 0 }
 
@@ -227,18 +241,6 @@ func (c *Character) SpendMP(amount int) error {
 	return nil
 }
 
-func (c *Character) SpendGold(amount int) error {
-	if c.gold < amount {
-		return errors.New("¡Oro insuficiente para realizar la compra!")
-	}
-	c.gold -= amount
-	return nil
-}
-
-func (c *Character) AddGold(amount int) {
-	c.gold += amount
-}
-
 func (c *Character) TakeDamage(amount int) {
 	c.hp -= amount
 	if c.hp < 0 {
@@ -328,9 +330,10 @@ func (c *Character) UpdateQuestsOnKill(enemyName string) []string {
 	return messages
 }
 
-// ClaimQuestReward entrega la recompensa de una misión completada y la marca
-// como reclamada (Manejo de Errores - Semana 5).
-func (c *Character) ClaimQuestReward(index int) error {
+// ClaimQuestReward entrega la recompensa de una misión completada y la marca como
+// reclamada (Manejo de Errores - Semana 5). El oro y el objeto van al fondo común del
+// party, que es quien posee el oro y la mochila compartidos (Bloque 3).
+func (c *Character) ClaimQuestReward(index int, party *Party) error {
 	if index < 0 || index >= len(c.quests) {
 		return errors.New("índice de misión fuera de rango")
 	}
@@ -343,57 +346,36 @@ func (c *Character) ClaimQuestReward(index int) error {
 		return errors.New("ya reclamaste la recompensa de esta misión")
 	}
 
-	c.AddGold(quest.rewardGold)
+	party.AddGold(quest.rewardGold)
 	if quest.rewardItem != nil {
-		c.AddToBag(*quest.rewardItem)
+		party.AddToBag(*quest.rewardItem)
 	}
 	quest.claimed = true
 	return nil
 }
 
-// Equipamiento (Validaciones Semana 5)
-func (c *Character) EquipWeapon(item *Item) error {
+// Equipamiento (Validaciones Semana 5). Devuelven el objeto previamente equipado (nil si
+// no había ninguno) para que el llamador lo regrese a la mochila del party: el equipo
+// sigue siendo individual de cada personaje, pero la mochila ahora es compartida por todo
+// el party (Bloque 3), así que Character ya no puede empujarle nada por su cuenta.
+func (c *Character) EquipWeapon(item *Item) (*Item, error) {
 	if item == nil || !item.IsWeapon() {
-		return errors.New("el objeto seleccionado no es un arma válida")
+		return nil, errors.New("el objeto seleccionado no es un arma válida")
 	}
 
-	// Si ya tiene arma equipada, se regresa a la mochila
-	if c.weapon != nil {
-		c.bag = append(c.bag, *c.weapon)
-	}
-
+	previous := c.weapon
 	c.weapon = item
-	return nil
+	return previous, nil
 }
 
-func (c *Character) EquipArmor(item *Item) error {
+func (c *Character) EquipArmor(item *Item) (*Item, error) {
 	if item == nil || !item.IsArmor() {
-		return errors.New("el objeto seleccionado no es una armadura válida")
+		return nil, errors.New("el objeto seleccionado no es una armadura válida")
 	}
 
-	// Si ya tiene armadura equipada, se regresa a la mochila
-	if c.armor != nil {
-		c.bag = append(c.bag, *c.armor)
-	}
-
+	previous := c.armor
 	c.armor = item
-	return nil
-}
-
-// Gestión de Inventario (Slices Semana 3)
-func (c *Character) AddToBag(item Item) {
-	c.bag = append(c.bag, item)
-}
-
-func (c *Character) RemoveFromBag(index int) (Item, error) {
-	if index < 0 || index >= len(c.bag) {
-		return Item{}, errors.New("índice de inventario fuera de rango")
-	}
-
-	item := c.bag[index]
-	// Eliminación de un elemento en un slice (Semana 3)
-	c.bag = append(c.bag[:index], c.bag[index+1:]...)
-	return item, nil
+	return previous, nil
 }
 
 func (c *Character) LearnSpell(spell Spell) {
@@ -444,14 +426,14 @@ func (c *Character) StatusString() string {
 			"⚔️  Ataque Físico: %d (Base: %d) | 🔮 Ataque Mágico: %d (Base: %d)\n"+
 			"🛡️ Defensa Física: %d (Base: %d) | 🌀 Defensa Mágica: %d (Base: %d)\n"+
 			"🏃 Velocidad: %d (Base: %d)\n"+
-			"💰 Oro: %d | ⭐ XP: %d/%d\n"+
+			"⭐ XP: %d/%d\n"+
 			"🗡️ Arma: %s | 🛡️ Armadura: %s",
 		c.name, c.class, c.level,
 		c.hp, c.maxHP, c.mp, c.maxMP,
 		c.EffectivePhysicalAttack(), c.physicalAttack, c.EffectiveMagicAttack(), c.magicAttack,
 		c.EffectivePhysicalDefense(), c.physicalDefense, c.EffectiveMagicDefense(), c.magicDefense,
 		c.EffectiveSpeed(), c.speed,
-		c.gold, c.xp, c.xpToNext,
+		c.xp, c.xpToNext,
 		weaponName, armorName,
 	)
 }
