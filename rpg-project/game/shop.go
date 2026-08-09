@@ -14,6 +14,7 @@ func OpenShop(party *models.Party) {
 	}
 
 	catalog := models.GetShopCatalog()
+	tomes := models.GetTomeCatalog()
 
 	for {
 		fmt.Println("\n=============================================")
@@ -23,6 +24,7 @@ func OpenShop(party *models.Party) {
 		fmt.Println("---------------------------------------------")
 		fmt.Println(" 1. Comprar Objetos")
 		fmt.Println(" 2. Vender Objetos de la Mochila del Party")
+		fmt.Println(" 3. Grimorios (Aprender Hechizos)")
 		fmt.Println(" 0. Volver al menú principal")
 		fmt.Println("---------------------------------------------")
 		fmt.Print("Selecciona una opción: ")
@@ -38,8 +40,41 @@ func OpenShop(party *models.Party) {
 			buyMenu(party, catalog)
 		case 2:
 			sellMenu(party)
+		case 3:
+			tomeMenu(party, tomes)
 		}
 	}
+}
+
+// tomeMenu vende Grimorios: comprarlos solo los pone en la mochila del party, hay que
+// usarlos desde el inventario sobre un personaje de la clase correcta para aprender el
+// hechizo (Bloque 4).
+func tomeMenu(party *models.Party, tomes []models.Item) {
+	fmt.Println("\n--- GRIMORIOS DISPONIBLES ---")
+	for idx, tome := range tomes {
+		fmt.Printf(" [%d] %s\n", idx+1, tome.Description())
+	}
+	fmt.Println(" [0] Cancelar")
+	fmt.Println("---------------------------------------------")
+	fmt.Print("¿Qué grimorio desea comprar el party? ")
+
+	var choice int
+	fmt.Scan(&choice)
+
+	if choice < 1 || choice > len(tomes) {
+		return
+	}
+
+	selectedTome := tomes[choice-1]
+
+	err := party.SpendGold(selectedTome.Price())
+	if err != nil {
+		fmt.Printf("❌ Error al comprar: %s\n", err)
+		return
+	}
+
+	party.AddToBag(selectedTome)
+	fmt.Printf("📖 ¡El party compró [%s] por %d de oro! Úsalo desde el inventario para aprenderlo.\n", selectedTome.Name(), selectedTome.Price())
 }
 
 func buyMenu(party *models.Party, catalog []models.Item) {

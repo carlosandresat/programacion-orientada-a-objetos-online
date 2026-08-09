@@ -64,6 +64,8 @@ func OpenInventory(party *models.Party) {
 		fmt.Printf("\n--- ¿Qué desean hacer con [%s]? ---\n", selectedItem.Name())
 		if selectedItem.IsConsumable() {
 			fmt.Println(" 1. Usar consumible sobre un miembro del party")
+		} else if selectedItem.IsTome() {
+			fmt.Println(" 1. Estudiar el grimorio con un miembro del party")
 		} else {
 			fmt.Println(" 1. Equipar en un miembro del party")
 		}
@@ -86,6 +88,17 @@ func OpenInventory(party *models.Party) {
 				item, err := party.RemoveFromBag(itemIdx)
 				if err == nil {
 					fmt.Println(" ", item.Use(member))
+				}
+			} else if selectedItem.IsTome() {
+				// Grimorio (Bloque 4): se valida ANTES de sacarlo de la mochila para no
+				// consumirlo en un intento de clase equivocada.
+				if !selectedItem.CanTeach(member) {
+					fmt.Printf("❌ [%s] es un grimorio de %s. %s no puede aprovecharlo.\n", selectedItem.Name(), selectedItem.TomeClass(), member.Name())
+				} else {
+					item, err := party.RemoveFromBag(itemIdx)
+					if err == nil {
+						fmt.Println(" ", item.Use(member))
+					}
 				}
 			} else if selectedItem.IsWeapon() {
 				// Equipar Arma
