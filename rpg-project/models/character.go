@@ -79,10 +79,11 @@ func NewCharacter(name, class string) *Character {
 		c.LearnSpell(spell)
 	}
 
-	// Curación y consommables iniciales
+	// Consumibles iniciales. Ya no se aprende un "Curación Menor" universal (Bloque
+	// 2): cada clase trae su propio kit de hechizos vía def.BuildSpells, y solo
+	// Mago Blanco y Paladín arrancan con curación mágica real.
 	c.AddToBag(NewItem("Poción de Vida", CategoryConsumable, 30, 20))
 	c.AddToBag(NewItem("Poción de Vida", CategoryConsumable, 30, 20))
-	c.LearnSpell(NewSpell("Curación Menor", ElementNone, "Heal", 8, 30))
 
 	// Misiones iniciales (Ampliación Pre-Semana 7)
 	potionReward := NewItem("Poción de Vida", CategoryConsumable, 30, 20)

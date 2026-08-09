@@ -39,14 +39,17 @@ var defaultClassDefinition = ClassDefinition{
 }
 
 // ClassRegistry — mapa de clases jugables disponibles (Semana 3 Maps + Semana 2
-// Funciones como valores). Bloque 2 lo reemplazará con las 7 clases finales; por
-// ahora conserva las 3 clases ya existentes (Warrior, Mage, Rogue) con sus mismos
-// valores de siempre, solo que leídos desde el mapa en vez de un switch.
+// Funciones como valores). Bloque 2: las 7 clases finales, cada una con su propio
+// kit de equipo y hechizos iniciales — ya no existe un "Curación Menor" universal
+// aprendido por todos (ver NewCharacter en character.go). Solo Mago Blanco y
+// Paladín arrancan con un hechizo de curación real; el Warrior tiene un "Segundo
+// Aliento" de cura fija baja y costo alto, y el Rogue no tiene ninguno (depende de
+// pociones). Las carencias de cada clase son intencionales, no se suavizan aquí.
 var ClassRegistry = map[string]ClassDefinition{
 	"Warrior": {
-		HP: 120, MP: 30,
-		PhysicalAttack: 22, MagicAttack: 4,
-		PhysicalDefense: 10, MagicDefense: 4,
+		HP: 130, MP: 25,
+		PhysicalAttack: 22, MagicAttack: 3,
+		PhysicalDefense: 11, MagicDefense: 4,
 		Speed: 8, Gold: 50,
 		BuildEquipment: func() (*Item, *Item) {
 			weapon := NewItem("Espada Corta de Hierro", CategoryWeapon, 10, 30)
@@ -54,14 +57,69 @@ var ClassRegistry = map[string]ClassDefinition{
 			return &weapon, &armor
 		},
 		BuildSpells: func() []Spell {
-			return []Spell{NewSpell("Grito de Guerra", ElementNone, "Buff", 6, 8)}
+			return []Spell{
+				NewSpell("Grito de Guerra", ElementNone, "Buff", 6, 8),
+				// Cura fija baja a costo muy alto (80% del maná total del Warrior):
+				// una red de seguridad ocasional, no una fuente de curación real.
+				NewSpell("Segundo Aliento", ElementNone, "Heal", 20, 15),
+			}
 		},
 	},
-	"Mage": {
-		HP: 75, MP: 90,
-		PhysicalAttack: 4, MagicAttack: 20,
-		PhysicalDefense: 3, MagicDefense: 8,
+	"Rogue": {
+		HP: 95, MP: 45,
+		PhysicalAttack: 18, MagicAttack: 6,
+		PhysicalDefense: 6, MagicDefense: 5,
+		Speed: 16, Gold: 60,
+		BuildEquipment: func() (*Item, *Item) {
+			weapon := NewElementalWeapon("Dagas Gemelas", 12, 45, ElementWind, EffectDrainMP, 3)
+			armor := NewItem("Chaqueta Reforzada", CategoryArmor, 4, 35)
+			return &weapon, &armor
+		},
+		BuildSpells: func() []Spell {
+			// Sin curación propia: el Rogue depende de pociones (carencia deliberada).
+			return []Spell{NewSpell("Golpe Sombrío", ElementDark, "Damage", 7, 30)}
+		},
+	},
+	"Paladín": {
+		HP: 145, MP: 50,
+		PhysicalAttack: 14, MagicAttack: 10,
+		PhysicalDefense: 14, MagicDefense: 12,
+		Speed: 6, Gold: 70,
+		BuildEquipment: func() (*Item, *Item) {
+			weapon := NewElementalWeapon("Espada Sagrada", 12, 50, ElementLight, EffectNone, 0)
+			armor := NewItem("Armadura Bendita", CategoryArmor, 12, 60)
+			return &weapon, &armor
+		},
+		BuildSpells: func() []Spell {
+			return []Spell{
+				NewSpell("Luz Sanadora", ElementLight, "Heal", 14, 20),
+				NewSpell("Juicio Radiante", ElementLight, "Damage", 10, 18),
+			}
+		},
+	},
+	"Mago Blanco": {
+		HP: 80, MP: 100,
+		PhysicalAttack: 3, MagicAttack: 14,
+		PhysicalDefense: 4, MagicDefense: 12,
 		Speed: 10, Gold: 75,
+		BuildEquipment: func() (*Item, *Item) {
+			weapon := NewElementalWeapon("Cetro Sagrado", 4, 45, ElementLight, EffectBoostMagic, 12)
+			armor := NewItem("Túnica Blanca", CategoryArmor, 3, 30)
+			return &weapon, &armor
+		},
+		BuildSpells: func() []Spell {
+			return []Spell{
+				NewSpell("Luz Purificadora", ElementLight, "Heal", 12, 30),
+				// Casi no hace daño (carencia deliberada): potencia baja aun con Luz.
+				NewSpell("Destello de Luz", ElementLight, "Damage", 8, 14),
+			}
+		},
+	},
+	"Mago Negro": {
+		HP: 70, MP: 95,
+		PhysicalAttack: 3, MagicAttack: 24,
+		PhysicalDefense: 3, MagicDefense: 8,
+		Speed: 9, Gold: 75,
 		BuildEquipment: func() (*Item, *Item) {
 			weapon := NewElementalWeapon("Varita de Aprendiz", 5, 40, ElementNone, EffectBoostMagic, 10)
 			armor := NewItem("Túnica Básica", CategoryArmor, 2, 20)
@@ -70,25 +128,42 @@ var ClassRegistry = map[string]ClassDefinition{
 		BuildSpells: func() []Spell {
 			return []Spell{
 				NewSpell("Bola de Fuego", ElementFire, "Damage", 8, 35),
-				// Migrado de Water -> Ice (Bloque 1): con la matriz de 7 elementos ya
-				// existe un elemento Hielo propio, y "Ráfaga de Hielo" debe golpear
-				// como tal en vez de compartir el elemento Agua.
 				NewSpell("Ráfaga de Hielo", ElementIce, "Damage", 6, 25),
 			}
 		},
 	},
-	"Rogue": {
-		HP: 95, MP: 55,
-		PhysicalAttack: 16, MagicAttack: 8,
-		PhysicalDefense: 5, MagicDefense: 6,
-		Speed: 16, Gold: 60,
+	"Nigromante": {
+		HP: 65, MP: 85,
+		PhysicalAttack: 5, MagicAttack: 18,
+		PhysicalDefense: 4, MagicDefense: 9,
+		Speed: 8, Gold: 65,
 		BuildEquipment: func() (*Item, *Item) {
-			weapon := NewElementalWeapon("Dagas Gemelas", 12, 45, ElementWind, EffectDrainMP, 3)
-			armor := NewItem("Chaqueta Reforzada", CategoryArmor, 4, 35)
+			weapon := NewElementalWeapon("Cetro de Huesos", 6, 50, ElementDark, EffectDrainMP, 4)
+			armor := NewItem("Manto Fúnebre", CategoryArmor, 3, 30)
 			return &weapon, &armor
 		},
 		BuildSpells: func() []Spell {
-			return []Spell{NewSpell("Golpe Sombrío", ElementDark, "Damage", 7, 30)}
+			// DoT y drenaje reales llegan con el tipado de hechizos (Bloque 4); por
+			// ahora su identidad Dark se expresa como daño directo.
+			return []Spell{NewSpell("Toque Drenante", ElementDark, "Damage", 9, 26)}
+		},
+	},
+	"Cazador": {
+		HP: 105, MP: 40,
+		PhysicalAttack: 20, MagicAttack: 8,
+		PhysicalDefense: 7, MagicDefense: 6,
+		Speed: 14, Gold: 60,
+		BuildEquipment: func() (*Item, *Item) {
+			weapon := NewElementalWeapon("Arco de Caza", 16, 45, ElementWind, EffectNone, 0)
+			armor := NewItem("Chaleco de Cuero Reforzado", CategoryArmor, 6, 35)
+			return &weapon, &armor
+		},
+		BuildSpells: func() []Spell {
+			// Sin curación (carencia deliberada): físico rápido + utilidad de apoyo.
+			return []Spell{
+				NewSpell("Marca de Caza", ElementNone, "Buff", 7, 6),
+				NewSpell("Flecha de Viento", ElementWind, "Damage", 6, 20),
+			}
 		},
 	},
 

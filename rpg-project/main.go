@@ -112,21 +112,30 @@ func createCharacter() *models.Character {
 	}
 
 	fmt.Println("\n--- ELIGE TU CLASE ---")
-	fmt.Println("1. 🛡️  Warrior (Guerrero): Alta salud y ataque físico. Inicio: Espada y Grito de Guerra.")
-	fmt.Println("2. 🔮 Mage (Mago): Alto maná y poder mágico. Inicio: Varita Arcana, Bola de Fuego y Ráfaga Hielo.")
-	fmt.Println("3. 🗡️  Rogue (Pícaro): Balanceado, ataques rápidos y drenaje. Inicio: Dagas Gemelas y Golpe Sombrío.")
-	fmt.Print("Elige el número de tu clase (1-3): ")
+	fmt.Println("1. ⚔️  Warrior    | Nicho: Daño físico sostenido       | Carencia: sin curación ni magia útil")
+	fmt.Println("2. 🗡️  Rogue      | Nicho: Actúa primero, debuffs      | Carencia: frágil, sin curación")
+	fmt.Println("3. 🛡️  Paladín    | Nicho: Tanque-soporte, magia Light | Carencia: mata muy lento")
+	fmt.Println("4. ✨ Mago Blanco | Nicho: Curación, buffs, Light      | Carencia: casi no hace daño")
+	fmt.Println("5. 🔮 Mago Negro  | Nicho: Daño mágico puro            | Carencia: de cristal, 2 golpes y cae")
+	fmt.Println("6. 💀 Nigromante  | Nicho: DoT, drenaje, magia Dark    | Carencia: el HP más bajo del juego")
+	fmt.Println("7. 🏹 Cazador     | Nicho: Físico rápido + utilidad    | Carencia: sin curación, defensa baja")
+	fmt.Print("Elige el número de tu clase (1-7): ")
 
 	var classChoice int
 	fmt.Scan(&classChoice)
 
-	className := "Warrior"
-	switch classChoice {
-	case 2:
-		className = "Mage"
-	case 3:
-		className = "Rogue"
-	default:
+	classNames := map[int]string{
+		1: "Warrior",
+		2: "Rogue",
+		3: "Paladín",
+		4: "Mago Blanco",
+		5: "Mago Negro",
+		6: "Nigromante",
+		7: "Cazador",
+	}
+
+	className, ok := classNames[classChoice]
+	if !ok {
 		className = "Warrior"
 	}
 
