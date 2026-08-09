@@ -27,7 +27,15 @@ type Character struct {
 	statusEffects []StatusEffect // Efectos de estado activos (Ampliación Pre-Semana 7)
 
 	encountersSinceBoss int // Encuentros comunes desde el último jefe (Ampliación Pre-Semana 7)
+	pendingTalentPoints int // Talentos pendientes por elegir (Ampliación Pre-Semana 7)
 }
+
+// Talentos disponibles al subir de nivel (Ampliación Pre-Semana 7)
+const (
+	TalentPowerAttack = "PowerAttack" // +6 Ataque
+	TalentIronWill    = "IronWill"    // +5 Defensa
+	TalentVitality    = "Vitality"    // +25 Vida Máxima, +15 Maná Máximo
+)
 
 // Constructor NewCharacter instancía un héroe según su clase elegida
 func NewCharacter(name, class string) *Character {
@@ -256,6 +264,35 @@ func (c *Character) EncountersSinceBoss() int { return c.encountersSinceBoss }
 func (c *Character) RecordEncounter()         { c.encountersSinceBoss++ }
 func (c *Character) ResetBossCounter()        { c.encountersSinceBoss = 0 }
 
+// Progresión de Talentos (Ampliación Pre-Semana 7)
+
+func (c *Character) PendingTalentPoints() int { return c.pendingTalentPoints }
+
+// ApplyTalent gasta un punto de talento pendiente en la mejora elegida
+// (Manejo de Errores - Semana 5).
+func (c *Character) ApplyTalent(choice string) error {
+	if c.pendingTalentPoints <= 0 {
+		return errors.New("no tienes talentos pendientes por asignar")
+	}
+
+	switch choice {
+	case TalentPowerAttack:
+		c.attack += 6
+	case TalentIronWill:
+		c.defense += 5
+	case TalentVitality:
+		c.maxHP += 25
+		c.hp = c.maxHP
+		c.maxMP += 15
+		c.mp = c.maxMP
+	default:
+		return errors.New("talento inválido")
+	}
+
+	c.pendingTalentPoints--
+	return nil
+}
+
 // Equipamiento (Validaciones Semana 5)
 func (c *Character) EquipWeapon(item *Item) error {
 	if item == nil || !item.IsWeapon() {
@@ -321,13 +358,15 @@ func (c *Character) levelUp() {
 	c.xp -= c.xpToNext
 	c.xpToNext = int(float64(c.xpToNext) * 1.5)
 
-	// Incrementos de atributos
+	// Incrementos automáticos de Vida y Maná (curación completa incluida)
 	c.maxHP += 20
 	c.hp = c.maxHP
 	c.maxMP += 15
 	c.mp = c.maxMP
-	c.attack += 4
-	c.defense += 2
+
+	// El crecimiento de Ataque/Defensa ya no es automático: el jugador elige un
+	// talento (ver ApplyTalent) por cada nivel alcanzado (Ampliación Pre-Semana 7).
+	c.pendingTalentPoints++
 }
 
 // StatusString devuelve un resumen detallado del personaje

@@ -221,7 +221,13 @@ func reportVictory(player *models.Character, enemies []*models.Enemy) {
 	leveledUp := player.GainXP(totalXP)
 	if leveledUp {
 		fmt.Printf("🌟 ¡NIVEL ALCANZADO! Ahora eres Nivel %d.\n", player.Level())
-		fmt.Println("✨ Tus atributos máximos de Vida y Maná han aumentado.")
+		fmt.Println("✨ Tu Vida y Maná máximos han aumentado.")
+	}
+
+	// Una victoria grande puede otorgar varios niveles (GainXP ya no se detiene en
+	// el primero), así que se piden todos los talentos pendientes que correspondan.
+	for player.PendingTalentPoints() > 0 {
+		PromptTalentChoice(player)
 	}
 }
 
