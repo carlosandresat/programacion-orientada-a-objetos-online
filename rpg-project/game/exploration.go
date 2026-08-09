@@ -6,15 +6,12 @@ import (
 	"rpg-project/models"
 )
 
-// Explore resuelve la opción "Explorar Mazmorra" del menú principal. Primero
-// comprueba si corresponde un encuentro de jefe garantizado; si no, hace una
-// tirada ponderada entre combate, hallazgos, trampas, un mercader ambulante o
-// nada. Retorna true si el jugador murió (para que main.go dispare el Game Over).
+// Explore resuelve la opción "Explorar Mazmorra" del menú principal: una tirada
+// ponderada entre combate, hallazgos, trampas, un mercader ambulante o nada. Los
+// jefes ya no aparecen aquí — se eligen desde el menú "Enfrentar a un Jefe" (ver
+// game/bossmenu.go). Retorna true si el jugador murió (para que main.go dispare
+// el Game Over).
 func Explore(player *models.Character) bool {
-	if models.ShouldTriggerBoss(player) {
-		return exploreBossEncounter(player)
-	}
-
 	roll := rand.Intn(100)
 	switch {
 	case roll < 55: // 0-54: Combate (55%)
@@ -34,18 +31,9 @@ func Explore(player *models.Character) bool {
 	return false
 }
 
-func exploreBossEncounter(player *models.Character) bool {
-	boss := models.GetBossEncounter(player.Level())
-	fmt.Println("\n👑 ¡Un poderoso enemigo bloquea tu camino!")
-	victorious := StartCombat(player, []*models.Enemy{boss})
-	player.ResetBossCounter()
-	return !victorious && !player.IsAlive()
-}
-
 func exploreCombat(player *models.Character) bool {
 	enemies := rollEncounterGroup(player.Level())
 	victorious := StartCombat(player, enemies)
-	player.RecordEncounter()
 	return !victorious && !player.IsAlive()
 }
 

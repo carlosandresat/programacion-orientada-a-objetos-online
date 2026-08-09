@@ -122,15 +122,17 @@ rpg-project/
 │   ├── elements.go      # Sistema y matriz de efectividad elemental
 │   ├── spell.go         # Struct Spell y constructores
 │   ├── item.go          # Struct Item, catálogo, efectos y método Use() (Usable)
-│   ├── enemy.go         # Struct Enemy, catálogo/bestiario y moveset (Ampliación Pre-Semana 7)
+│   ├── enemy.go         # Struct Enemy (Ataque/Defensa Física y Mágica), catálogo/bestiario y moveset
 │   ├── enemy_move.go    # [Ampliación] EnemyMove: poderes especiales y selección ponderada
-│   ├── boss.go          # [Ampliación] Jefes: NewBossEnemy, fase de furia, BossBestiary
-│   ├── status_effect.go # [Ampliación] Efectos de estado con duración (buffs/debuffs/DoT/Stun)
+│   ├── boss.go          # [Ampliación] Jefes: NewBossEnemy, fase de furia, BossRoster
+│   ├── status_effect.go # [Ampliación] Efectos de estado con duración (buffs/debuffs/DoT/Stun, por stat)
+│   ├── talent.go        # [Ampliación] Pool de talentos con tiers Base/Plus/ExtraPlus
 │   ├── quest.go         # [Ampliación] Misiones simples (objetivo, progreso, recompensa)
 │   └── character.go     # Struct Character (héroe), getters/setters, inventario, talentos y misiones
 └── game/                # Lógica de juego
-    ├── combat.go        # [Semana 6] Sistema de combate polimórfico con Combatant (ahora multienemigo)
-    ├── exploration.go   # [Ampliación] Eventos aleatorios de exploración y encuentros de jefe
+    ├── combat.go        # [Semana 6] Sistema de combate polimórfico con Combatant (multienemigo, Físico/Mágico)
+    ├── exploration.go   # [Ampliación] Eventos aleatorios de exploración
+    ├── bossmenu.go      # [Ampliación] Selección de jefe desde el menú principal
     ├── talents.go       # [Ampliación] Menú de selección de talento al subir de nivel
     ├── quests.go        # [Ampliación] Diario de misiones y reclamo de recompensas
     ├── inventory.go     # Interfaz interactiva de la mochila
@@ -289,13 +291,24 @@ combinando ataque físico, daño mágico elemental, auto-buffs y debuffs al juga
 | Halcón de Tormenta | Picotazo — Físico — 55 · Ráfaga Cortante — Mágico/Wind — 45 |
 | Mago Arcano Oscuro | Golpe de Báculo — Físico — 40 · Rayo Oscuro — Mágico/Dark — 35 · Maldición Debilitante — Debuff (Debilidad) — 25 |
 
-### 4. Jefes — `models/boss.go`
+### 4. Jefes — `models/boss.go`, `game/bossmenu.go`
 
-El **Gran Dragón Carmesí** dejó de mezclarse en el pool aleatorio de enemigos
-comunes. `ShouldTriggerBoss` garantiza un encuentro de jefe (siempre en solitario)
-cuando el jugador alcanza **nivel 3** y completa **5 encuentros comunes** desde el
-último jefe (`Character.EncountersSinceBoss`). Al caer al **50% de su HP máximo**,
-el jefe activa `Enrage()`: un buff grande de Ataque Físico que dura el resto del combate.
+Los jefes ya no aparecen durante la exploración: se eligen libremente desde la
+opción **"Enfrentar a un Jefe"** del menú principal (`game.ChallengeBoss`), que
+lista `models.BossRoster` con su elemento y **nivel recomendado** (con una
+advertencia si el jugador está por debajo). Cada jefe se construye siempre a su
+propio nivel recomendado — no al del jugador — para que la dificultad mostrada
+sea real, y siempre pelea en solitario. Al caer al **50% de su HP máximo**,
+cualquier jefe activa `Enrage()`: un buff grande de Ataque Físico que dura el
+resto del combate.
+
+| Jefe | Elemento | Nivel recomendado | Perfil |
+|---|---|---|---|
+| Gólem Primigenio | Earth | 2 | Tanque lento y resistente — buen primer jefe |
+| Rey de los Huesos | Dark | 4 | Híbrido físico/mágico no-muerto |
+| Coloso de Tormenta | Wind | 6 | Rápido y agresivo, puede aturdirte |
+| Leviatán de las Profundidades | Water | 8 | Muy resistente, ofensiva mágica pesada |
+| Gran Dragón Carmesí | Fire | 10 | Jefe final: equilibrado y letal |
 
 Moveset del Dragón: Garra Feroz (Físico) · Aliento de Fuego (Mágico/Fire) ·
 Rugido Aterrador (Debuff: Aturdimiento) · Escamas Endurecidas (Buff: Defensa Física).

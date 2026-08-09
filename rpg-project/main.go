@@ -31,21 +31,28 @@ func main() {
 
 		switch choice {
 		case 1:
-			// Exploración: combate, hallazgos, trampas, mercader ambulante o jefe
+			// Exploración: combate, hallazgos, trampas o mercader ambulante
 			if game.Explore(player) {
 				fmt.Println("\n🪦 GAME OVER — Has caído en la mazmorra. ¡Inténtalo de nuevo!")
 				os.Exit(0)
 			}
 
 		case 2:
+			// Enfrentar a un Jefe (elegido libremente, ya no aparece en la exploración)
+			if game.ChallengeBoss(player) {
+				fmt.Println("\n🪦 GAME OVER — Has caído ante un jefe. ¡Inténtalo de nuevo!")
+				os.Exit(0)
+			}
+
+		case 3:
 			// Abrir Inventario
 			game.OpenInventory(player)
 
-		case 3:
+		case 4:
 			// Visitar Tienda
 			game.OpenShop(player)
 
-		case 4:
+		case 5:
 			// Ver Estadísticas del Personaje
 			fmt.Println("\n=======================================================")
 			fmt.Println("📊 ESTADÍSTICAS Y ESTADO DEL PERSONAJE")
@@ -55,17 +62,17 @@ func main() {
 			fmt.Println(" Presiona Enter para continuar...")
 			clearInputBuffer()
 
-		case 5:
+		case 6:
 			// Ver Misiones
 			game.ShowQuests(player)
 
-		case 6:
+		case 7:
 			// Salir
 			fmt.Println("\n👋 ¡Gracias por jugar GoQuest! Hasta la próxima aventura.")
 			return
 
 		default:
-			fmt.Println("❌ Opción no válida. Elige una opción entre 1 y 6.")
+			fmt.Println("❌ Opción no válida. Elige una opción entre 1 y 7.")
 		}
 	}
 }
@@ -86,13 +93,14 @@ func printMainMenu() {
 	fmt.Println("🏰 MENÚ PRINCIPAL — GOQUEST")
 	fmt.Println("=======================================================")
 	fmt.Println("1. ⚔️  Explorar Mazmorra (Buscar Enemigo)")
-	fmt.Println("2. 🎒 Abrir Inventario y Equipamiento")
-	fmt.Println("3. 🏪 Visitar Tienda de Ítems")
-	fmt.Println("4. 📊 Ver Estadísticas del Héroe")
-	fmt.Println("5. 📜 Ver Misiones")
-	fmt.Println("6. 🚪 Salir del Juego")
+	fmt.Println("2. 👑 Enfrentar a un Jefe")
+	fmt.Println("3. 🎒 Abrir Inventario y Equipamiento")
+	fmt.Println("4. 🏪 Visitar Tienda de Ítems")
+	fmt.Println("5. 📊 Ver Estadísticas del Héroe")
+	fmt.Println("6. 📜 Ver Misiones")
+	fmt.Println("7. 🚪 Salir del Juego")
 	fmt.Println("-------------------------------------------------------")
-	fmt.Print("Elige una opción (1-6): ")
+	fmt.Print("Elige una opción (1-7): ")
 }
 
 func createCharacter() *models.Character {

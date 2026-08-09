@@ -31,7 +31,6 @@ type Character struct {
 
 	statusEffects []StatusEffect // Efectos de estado activos (Ampliación Pre-Semana 7)
 
-	encountersSinceBoss int // Encuentros comunes desde el último jefe (Ampliación Pre-Semana 7)
 	pendingTalentPoints int // Talentos pendientes por elegir (Ampliación Pre-Semana 7)
 
 	bloodthirstPercent int // Robavida permanente en ataques físicos, talento "Sed de Sangre" (%)
@@ -300,12 +299,6 @@ func (c *Character) TickStatusEffects() []string {
 func (c *Character) HasStatus(kind string) bool {
 	return hasStatusKind(c.statusEffects, kind)
 }
-
-// Contador de Encuentros para Jefes (Ampliación Pre-Semana 7)
-
-func (c *Character) EncountersSinceBoss() int { return c.encountersSinceBoss }
-func (c *Character) RecordEncounter()         { c.encountersSinceBoss++ }
-func (c *Character) ResetBossCounter()        { c.encountersSinceBoss = 0 }
 
 // Progresión de Talentos (Ampliación Pre-Semana 7)
 
