@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"math"
 	"math/rand"
 	"rpg-project/models"
 )
@@ -91,8 +92,9 @@ func StartCombat(player *models.Character, enemies []*models.Enemy) bool {
 				turnExecuted = executeSwapArmor(player)
 
 			case 6:
-				// ACCIÓN 6: HUIR
-				if rand.Float64() < 0.40 {
+				// ACCIÓN 6: HUIR — probabilidad base 40%, mejorable con el talento "Pies Ligeros"
+				fleeChance := math.Min(0.40+float64(player.FleetFootedPercent())/100.0, 0.95)
+				if rand.Float64() < fleeChance {
 					fmt.Println("🏃💨 ¡Lograste huir del combate exitosamente!")
 					return false
 				}
@@ -265,6 +267,16 @@ func executePhysicalAttack(player *models.Character, enemies []*models.Enemy) bo
 	// Efectos Especiales del Arma
 	if weapon != nil && weapon.HasEffect() {
 		applyWeaponEffect(player, target, weapon, finalDamage)
+	}
+
+	// Talento "Sed de Sangre": robavida permanente, independiente y acumulable
+	// con el Lifesteal de arma.
+	if bloodthirst := player.BloodthirstPercent(); bloodthirst > 0 {
+		healAmount := (finalDamage * bloodthirst) / 100
+		if healAmount > 0 {
+			player.Heal(healAmount)
+			fmt.Printf(" 🩸 ¡Sed de Sangre! Robaste %d de vida adicional.\n", healAmount)
+		}
 	}
 
 	checkBossEnrage(target)

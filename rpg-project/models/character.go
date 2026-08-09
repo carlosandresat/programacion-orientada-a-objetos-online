@@ -34,15 +34,11 @@ type Character struct {
 	encountersSinceBoss int // Encuentros comunes desde el último jefe (Ampliación Pre-Semana 7)
 	pendingTalentPoints int // Talentos pendientes por elegir (Ampliación Pre-Semana 7)
 
+	bloodthirstPercent int // Robavida permanente en ataques físicos, talento "Sed de Sangre" (%)
+	fleetFootedPercent int // Bonus permanente a la probabilidad de huir, talento "Pies Ligeros" (%)
+
 	quests []Quest // Misiones activas y completadas (Ampliación Pre-Semana 7)
 }
-
-// Talentos disponibles al subir de nivel (Ampliación Pre-Semana 7)
-const (
-	TalentPowerAttack = "PowerAttack" // +6 Ataque Físico
-	TalentIronWill    = "IronWill"    // +5 Defensa Física
-	TalentVitality    = "Vitality"    // +25 Vida Máxima, +15 Maná Máximo
-)
 
 // Constructor NewCharacter instancía un héroe según su clase elegida
 func NewCharacter(name, class string) *Character {
@@ -314,24 +310,35 @@ func (c *Character) ResetBossCounter()        { c.encountersSinceBoss = 0 }
 // Progresión de Talentos (Ampliación Pre-Semana 7)
 
 func (c *Character) PendingTalentPoints() int { return c.pendingTalentPoints }
+func (c *Character) BloodthirstPercent() int  { return c.bloodthirstPercent }
+func (c *Character) FleetFootedPercent() int  { return c.fleetFootedPercent }
 
-// ApplyTalent gasta un punto de talento pendiente en la mejora elegida
-// (Manejo de Errores - Semana 5).
-func (c *Character) ApplyTalent(choice string) error {
+// ApplyTalent gasta un punto de talento pendiente en la opción elegida (ya con su
+// tier y magnitud resueltos por models.RollTalentOptions) (Manejo de Errores - Semana 5).
+func (c *Character) ApplyTalent(option TalentOption) error {
 	if c.pendingTalentPoints <= 0 {
 		return errors.New("no tienes talentos pendientes por asignar")
 	}
 
-	switch choice {
-	case TalentPowerAttack:
-		c.physicalAttack += 6
-	case TalentIronWill:
-		c.physicalDefense += 5
+	switch option.Kind {
+	case TalentPhysicalAttack:
+		c.physicalAttack += option.Magnitude
+	case TalentMagicAttack:
+		c.magicAttack += option.Magnitude
+	case TalentPhysicalDefense:
+		c.physicalDefense += option.Magnitude
+	case TalentMagicDefense:
+		c.magicDefense += option.Magnitude
 	case TalentVitality:
-		c.maxHP += 25
+		c.maxHP += option.Magnitude
 		c.hp = c.maxHP
-		c.maxMP += 15
+	case TalentManaWell:
+		c.maxMP += option.Magnitude
 		c.mp = c.maxMP
+	case TalentBloodthirst:
+		c.bloodthirstPercent += option.Magnitude
+	case TalentFleetFooted:
+		c.fleetFootedPercent += option.Magnitude
 	default:
 		return errors.New("talento inválido")
 	}

@@ -7,34 +7,30 @@ import (
 
 // PromptTalentChoice muestra el menú de selección de talento cuando el jugador
 // tiene un punto pendiente (otorgado al subir de nivel — ver Character.levelUp).
+// Las 3 opciones se generan al azar por models.RollTalentOptions: normalmente de
+// tier Base con una chance baja de salir en Plus/Extra Plus, salvo en niveles
+// múltiplos de 5 (las 3 en Plus) o de 10 (las 3 en Extra Plus).
 func PromptTalentChoice(player *models.Character) {
+	options := models.RollTalentOptions(player.Level())
+
 	fmt.Println("\n=======================================================")
 	fmt.Println("🌟 ¡NUEVO TALENTO DISPONIBLE! Elige una mejora permanente:")
 	fmt.Println("=======================================================")
-	fmt.Println(" 1. 💪 Poder de Ataque    (+6 Ataque)")
-	fmt.Println(" 2. 🛡️  Voluntad de Hierro (+5 Defensa)")
-	fmt.Println(" 3. ❤️  Vitalidad          (+25 Vida Máxima, +15 Maná Máximo)")
+	for idx, option := range options {
+		fmt.Printf(" %d. %s\n", idx+1, option.Description)
+	}
 	fmt.Print("Selecciona un talento: ")
 
 	var choice int
 	_, err := fmt.Scan(&choice)
-	if err != nil {
-		choice = 1 // Por defecto Poder de Ataque si ingresa algo inválido
+	if err != nil || choice < 1 || choice > len(options) {
+		choice = 1 // Por defecto la primera opción si ingresa algo inválido
 	}
 
-	var talent string
-	switch choice {
-	case 2:
-		talent = models.TalentIronWill
-	case 3:
-		talent = models.TalentVitality
-	default:
-		talent = models.TalentPowerAttack
-	}
-
-	if err := player.ApplyTalent(talent); err != nil {
+	chosen := options[choice-1]
+	if err := player.ApplyTalent(chosen); err != nil {
 		fmt.Println("❌", err)
 		return
 	}
-	fmt.Println("✨ ¡Talento aplicado con éxito!")
+	fmt.Printf("✨ ¡Obtuviste el talento [%s]!\n", chosen.Name)
 }

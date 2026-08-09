@@ -320,12 +320,31 @@ combates comunes son una oleada de 2 enemigos (`rollEncounterGroup`); si hay má
 de un enemigo vivo, el jugador elige objetivo al atacar o lanzar hechizo. Los jefes
 siempre pelean en solitario.
 
-### 7. Progresión de Talentos — `models/character.go`
+### 7. Progresión de Talentos — `models/talent.go`
 
 Al subir de nivel, Vida y Maná máximos siguen creciendo automáticamente, pero
-Ataque y Defensa ya no: el jugador elige un talento permanente entre **Poder de
-Ataque** (+6 Ataque Físico), **Voluntad de Hierro** (+5 Defensa Física) o
-**Vitalidad** (+25 Vida Máxima, +15 Maná Máximo).
+el resto de estadísticas ya no: `models.RollTalentOptions(level)` ofrece 3
+talentos al azar de un pool de 8, cada uno en uno de 3 niveles de potencia
+(**Base / Plus (+) / Extra Plus (++)**), y el jugador elige uno.
+
+Fuera de niveles especiales, cada opción tiene una chance baja de salir en
+Plus/Extra Plus (**Base 85% / Plus 12% / Extra Plus 3%** por opción). En
+niveles **múltiplos de 5** las 3 opciones son Plus; en **múltiplos de 10**,
+las 3 son Extra Plus.
+
+| Talento | Efecto | Base | Plus | Extra Plus |
+|---|---|---|---|---|
+| Fuerza Bruta | Ataque Físico | +6 | +10 | +15 |
+| Mente Arcana | Ataque Mágico | +6 | +10 | +15 |
+| Piel de Acero | Defensa Física | +5 | +9 | +14 |
+| Barrera Mística | Defensa Mágica | +5 | +9 | +14 |
+| Vitalidad | Vida Máxima (cura completa) | +25 | +45 | +70 |
+| Pozo de Maná | Maná Máximo (restaura completo) | +15 | +28 | +45 |
+| Sed de Sangre | Robavida permanente en ataques físicos | +5% | +9% | +14% |
+| Pies Ligeros | Bonus permanente a probabilidad de huir | +8% | +15% | +25% |
+
+Sed de Sangre se acumula con el Lifesteal de arma; Pies Ligeros se suma al 40%
+base de huida (tope 95%).
 
 ### 8. Sistema de Misiones — `models/quest.go`
 
