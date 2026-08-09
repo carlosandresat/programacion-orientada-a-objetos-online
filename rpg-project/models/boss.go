@@ -9,33 +9,33 @@ package models
 
 // NewBossEnemy construye un enemigo de jefe: mismo escalado por nivel que un enemigo
 // común, pero marcado con isBoss=true para habilitar su fase de furia.
-func NewBossEnemy(name, element string, level, baseHP, baseAttack, baseDefense, gold, xp int, moves ...EnemyMove) *Enemy {
-	e := newEnemyBase(name, element, level, baseHP, baseAttack, baseDefense, gold, xp)
+func NewBossEnemy(name, element string, level, baseHP, basePhysicalAttack, baseMagicAttack, basePhysicalDefense, baseMagicDefense, gold, xp int, moves ...EnemyMove) *Enemy {
+	e := newEnemyBase(name, element, level, baseHP, basePhysicalAttack, baseMagicAttack, basePhysicalDefense, baseMagicDefense, gold, xp)
 	e.moves = moves
 	e.isBoss = true
 	return e
 }
 
-// Enrage activa la fase de furia de un jefe: un buff de ataque grande y de larga
-// duración (99 turnos — en la práctica dura el resto del combate). Se dispara una
-// sola vez, cuando el jefe cae al 50% de su HP máximo o menos (ver combat.go).
+// Enrage activa la fase de furia de un jefe: un buff grande de Ataque Físico y de
+// larga duración (99 turnos — en la práctica dura el resto del combate). Se dispara
+// una sola vez, cuando el jefe cae al 50% de su HP máximo o menos (ver combat.go).
 func (e *Enemy) Enrage() {
 	if e.enraged {
 		return
 	}
 	e.enraged = true
-	e.AddStatusEffect(NewStatusEffect("Furia Dracónica", StatusBuffAttack, e.element, 12, 99))
+	e.AddStatusEffect(NewStatusEffect("Furia Dracónica", StatusBuffPhysicalAttack, e.element, 12, 99))
 }
 
 // BossBestiary — mismo patrón que EnemyBestiary (Semana 2 Funciones como Valores),
 // pero exclusivo para encuentros de jefe.
 var BossBestiary = map[string]func(int) *Enemy{
 	"Dragón": func(lvl int) *Enemy {
-		return NewBossEnemy("Gran Dragón Carmesí", ElementFire, lvl, 180, 35, 18, 150, 200,
+		return NewBossEnemy("Gran Dragón Carmesí", ElementFire, lvl, 180, 26, 22, 12, 10, 150, 200,
 			NewAttackMove("Garra Feroz", MoveKindPhysical, ElementNone, 0, 40),
 			NewAttackMove("Aliento de Fuego", MoveKindMagic, ElementFire, 18, 35),
 			NewEffectMove("Rugido Aterrador", MoveKindDebuff, StatusStun, ElementNone, 0, 1, 15),
-			NewEffectMove("Escamas Endurecidas", MoveKindBuff, StatusBuffDefense, ElementFire, 6, 3, 10),
+			NewEffectMove("Escamas Endurecidas", MoveKindBuff, StatusBuffPhysicalDefense, ElementFire, 6, 3, 10),
 		)
 	},
 }

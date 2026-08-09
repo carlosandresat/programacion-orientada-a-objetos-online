@@ -7,22 +7,27 @@ import (
 
 // Character representa al héroe controlado por el jugador (Semana 4 Structs)
 type Character struct {
-	name      string // Campos privados / no exportados (Semana 5 Encapsulación)
-	class     string
-	level     int
-	xp        int
-	xpToNext  int
-	hp        int
-	maxHP     int
-	mp        int
-	maxMP     int
-	attack    int
-	defense   int
-	gold      int
-	weapon    *Item   // Struct Composition (Semana 4)
-	armor     *Item   // Struct Composition
-	bag       []Item  // Slice de Structs (Semana 3 & 4)
-	spells    []Spell // Slice de Structs (Semana 3 & 4)
+	name     string // Campos privados / no exportados (Semana 5 Encapsulación)
+	class    string
+	level    int
+	xp       int
+	xpToNext int
+	hp       int
+	maxHP    int
+	mp       int
+	maxMP    int
+
+	// Estadísticas de combate separadas en Física y Mágica (Ampliación de Estadísticas)
+	physicalAttack  int
+	magicAttack     int
+	physicalDefense int
+	magicDefense    int
+
+	gold   int
+	weapon *Item   // Struct Composition (Semana 4)
+	armor  *Item   // Struct Composition
+	bag    []Item  // Slice de Structs (Semana 3 & 4)
+	spells []Spell // Slice de Structs (Semana 3 & 4)
 
 	statusEffects []StatusEffect // Efectos de estado activos (Ampliación Pre-Semana 7)
 
@@ -34,8 +39,8 @@ type Character struct {
 
 // Talentos disponibles al subir de nivel (Ampliación Pre-Semana 7)
 const (
-	TalentPowerAttack = "PowerAttack" // +6 Ataque
-	TalentIronWill    = "IronWill"    // +5 Defensa
+	TalentPowerAttack = "PowerAttack" // +6 Ataque Físico
+	TalentIronWill    = "IronWill"    // +5 Defensa Física
 	TalentVitality    = "Vitality"    // +25 Vida Máxima, +15 Maná Máximo
 )
 
@@ -58,10 +63,12 @@ func NewCharacter(name, class string) *Character {
 		c.maxHP = 120
 		c.mp = 30
 		c.maxMP = 30
-		c.attack = 18
-		c.defense = 8
+		c.physicalAttack = 22
+		c.magicAttack = 4
+		c.physicalDefense = 10
+		c.magicDefense = 4
 		c.gold = 50
-		
+
 		// Equipamiento inicial
 		starterWeapon := NewItem("Espada Corta de Hierro", CategoryWeapon, 10, 30)
 		starterArmor := NewItem("Armadura de Cuero", CategoryArmor, 5, 40)
@@ -76,8 +83,10 @@ func NewCharacter(name, class string) *Character {
 		c.maxHP = 75
 		c.mp = 90
 		c.maxMP = 90
-		c.attack = 8
-		c.defense = 3
+		c.physicalAttack = 4
+		c.magicAttack = 20
+		c.physicalDefense = 3
+		c.magicDefense = 8
 		c.gold = 75
 
 		// Equipamiento inicial
@@ -95,8 +104,10 @@ func NewCharacter(name, class string) *Character {
 		c.maxHP = 95
 		c.mp = 55
 		c.maxMP = 55
-		c.attack = 15
-		c.defense = 5
+		c.physicalAttack = 16
+		c.magicAttack = 8
+		c.physicalDefense = 5
+		c.magicDefense = 6
 		c.gold = 60
 
 		// Equipamiento inicial
@@ -114,8 +125,10 @@ func NewCharacter(name, class string) *Character {
 		c.maxHP = 100
 		c.mp = 50
 		c.maxMP = 50
-		c.attack = 12
-		c.defense = 5
+		c.physicalAttack = 12
+		c.magicAttack = 8
+		c.physicalDefense = 5
+		c.magicDefense = 5
 		c.gold = 50
 	}
 
@@ -152,57 +165,79 @@ func (c *Character) MaxMP() int    { return c.maxMP }
 // Los héroes no tienen elemento propio, pero la interfaz lo requiere.
 func (c *Character) Element() string { return ElementNone }
 
-// Attack y Defense implementan Combatant devolviendo los valores efectivos (con equipo)
-func (c *Character) Attack() int  { return c.EffectiveAttack() }
-func (c *Character) Defense() int { return c.EffectiveDefense() }
+// PhysicalAttack, MagicAttack, PhysicalDefense y MagicDefense implementan Combatant
+// devolviendo los valores efectivos (con equipo y efectos de estado incluidos).
+func (c *Character) PhysicalAttack() int  { return c.EffectivePhysicalAttack() }
+func (c *Character) MagicAttack() int     { return c.EffectiveMagicAttack() }
+func (c *Character) PhysicalDefense() int { return c.EffectivePhysicalDefense() }
+func (c *Character) MagicDefense() int    { return c.EffectiveMagicDefense() }
 
-// BaseAttack / BaseDefense exponen los valores sin contar el equipo
-func (c *Character) BaseAttack() int  { return c.attack }
-func (c *Character) BaseDefense() int { return c.defense }
+// BasePhysicalAttack / BaseMagicAttack / BasePhysicalDefense / BaseMagicDefense
+// exponen los valores sin contar equipo ni efectos de estado
+func (c *Character) BasePhysicalAttack() int  { return c.physicalAttack }
+func (c *Character) BaseMagicAttack() int     { return c.magicAttack }
+func (c *Character) BasePhysicalDefense() int { return c.physicalDefense }
+func (c *Character) BaseMagicDefense() int    { return c.magicDefense }
 
-func (c *Character) Gold() int     { return c.gold }
-func (c *Character) Weapon() *Item { return c.weapon }
-func (c *Character) Armor() *Item  { return c.armor }
-func (c *Character) Bag() []Item   { return c.bag }
+func (c *Character) Gold() int       { return c.gold }
+func (c *Character) Weapon() *Item   { return c.weapon }
+func (c *Character) Armor() *Item    { return c.armor }
+func (c *Character) Bag() []Item     { return c.bag }
 func (c *Character) Spells() []Spell { return c.spells }
-func (c *Character) IsAlive() bool { return c.hp > 0 }
+func (c *Character) IsAlive() bool   { return c.hp > 0 }
 
-// EffectiveAttack calcula el ataque total sumando el arma equipada y los efectos de estado activos
-func (c *Character) EffectiveAttack() int {
-	atk := c.attack
+// EffectivePhysicalAttack calcula el Ataque Físico total: base + arma equipada + efectos de estado
+func (c *Character) EffectivePhysicalAttack() int {
+	atk := c.physicalAttack
 	if c.weapon != nil {
 		atk += c.weapon.ValueInt()
 	}
-	atk += sumModifier(c.statusEffects, StatusBuffAttack, StatusDebuffAttack)
+	atk += sumModifier(c.statusEffects, StatusBuffPhysicalAttack, StatusDebuffPhysicalAttack)
 	if atk < 1 {
 		atk = 1
 	}
 	return atk
 }
 
-// EffectiveDefense calcula la defensa total sumando la armadura equipada y los efectos de estado activos
-func (c *Character) EffectiveDefense() int {
-	def := c.defense
+// EffectiveMagicAttack calcula el Ataque Mágico total: base + bonus BoostMagic de
+// arma/armadura equipada + efectos de estado
+func (c *Character) EffectiveMagicAttack() int {
+	atk := c.magicAttack
+	if c.weapon != nil && c.weapon.EffectType() == EffectBoostMagic {
+		atk += c.weapon.EffectValue()
+	}
+	if c.armor != nil && c.armor.EffectType() == EffectBoostMagic {
+		atk += c.armor.EffectValue()
+	}
+	atk += sumModifier(c.statusEffects, StatusBuffMagicAttack, StatusDebuffMagicAttack)
+	if atk < 1 {
+		atk = 1
+	}
+	return atk
+}
+
+// EffectivePhysicalDefense calcula la Defensa Física total: base + armadura equipada + efectos de estado
+func (c *Character) EffectivePhysicalDefense() int {
+	def := c.physicalDefense
 	if c.armor != nil {
 		def += c.armor.ValueInt()
 	}
-	def += sumModifier(c.statusEffects, StatusBuffDefense, StatusDebuffDefense)
+	def += sumModifier(c.statusEffects, StatusBuffPhysicalDefense, StatusDebuffPhysicalDefense)
 	if def < 0 {
 		def = 0
 	}
 	return def
 }
 
-// MagicPower Bonus calculada según arma y armadura equipadas
-func (c *Character) MagicPowerBonus() int {
-	bonus := 0
-	if c.weapon != nil && c.weapon.EffectType() == EffectBoostMagic {
-		bonus += c.weapon.EffectValue()
+// EffectiveMagicDefense calcula la Defensa Mágica total: base + efectos de estado
+// (por ahora ningún ítem otorga Defensa Mágica directamente).
+func (c *Character) EffectiveMagicDefense() int {
+	def := c.magicDefense
+	def += sumModifier(c.statusEffects, StatusBuffMagicDefense, StatusDebuffMagicDefense)
+	if def < 0 {
+		def = 0
 	}
-	if c.armor != nil && c.armor.EffectType() == EffectBoostMagic {
-		bonus += c.armor.EffectValue()
-	}
-	return bonus
+	return def
 }
 
 // Setters y Métodos de Modificación con Validación y Manejo de Errores (Semana 5)
@@ -289,9 +324,9 @@ func (c *Character) ApplyTalent(choice string) error {
 
 	switch choice {
 	case TalentPowerAttack:
-		c.attack += 6
+		c.physicalAttack += 6
 	case TalentIronWill:
-		c.defense += 5
+		c.physicalDefense += 5
 	case TalentVitality:
 		c.maxHP += 25
 		c.hp = c.maxHP
@@ -438,13 +473,15 @@ func (c *Character) StatusString() string {
 	return fmt.Sprintf(
 		"🛡️ HEROE: %s (Clase: %s | Nivel: %d)\n"+
 			"❤️  Vida: %d/%d  | 🧪 Maná: %d/%d\n"+
-			"⚔️  Ataque: %d (Base: %d) | 🛡️ Defensa: %d (Base: %d)\n"+
-			"✨ Bonificación Mágica: +%d | 💰 Oro: %d | ⭐ XP: %d/%d\n"+
+			"⚔️  Ataque Físico: %d (Base: %d) | 🔮 Ataque Mágico: %d (Base: %d)\n"+
+			"🛡️ Defensa Física: %d (Base: %d) | 🌀 Defensa Mágica: %d (Base: %d)\n"+
+			"💰 Oro: %d | ⭐ XP: %d/%d\n"+
 			"🗡️ Arma: %s | 🛡️ Armadura: %s",
 		c.name, c.class, c.level,
 		c.hp, c.maxHP, c.mp, c.maxMP,
-		c.EffectiveAttack(), c.attack, c.EffectiveDefense(), c.defense,
-		c.MagicPowerBonus(), c.gold, c.xp, c.xpToNext,
+		c.EffectivePhysicalAttack(), c.physicalAttack, c.EffectiveMagicAttack(), c.magicAttack,
+		c.EffectivePhysicalDefense(), c.physicalDefense, c.EffectiveMagicDefense(), c.magicDefense,
+		c.gold, c.xp, c.xpToNext,
 		weaponName, armorName,
 	)
 }

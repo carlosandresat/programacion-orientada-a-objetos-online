@@ -6,14 +6,20 @@ import "fmt"
 // EFECTOS DE ESTADO (Ampliación de Gameplay Pre-Semana 7)
 // ==================================================
 
-// Tipos de efecto de estado
+// Tipos de efecto de estado. Ataque y Defensa se separan en Física/Mágica
+// (Ampliación de Estadísticas) para que cada buff/debuff sea explícito sobre
+// cuál de las 4 estadísticas de combate afecta.
 const (
-	StatusBuffAttack     = "BuffAttack"     // Aumenta el ataque temporalmente
-	StatusBuffDefense    = "BuffDefense"    // Aumenta la defensa temporalmente
-	StatusDebuffAttack   = "DebuffAttack"   // Reduce el ataque temporalmente
-	StatusDebuffDefense  = "DebuffDefense"  // Reduce la defensa temporalmente
-	StatusDamageOverTime = "DamageOverTime" // Daño repetido cada turno (quemadura, veneno)
-	StatusStun           = "Stun"           // Impide actuar durante el turno
+	StatusBuffPhysicalAttack    = "BuffPhysicalAttack"    // Aumenta el Ataque Físico temporalmente
+	StatusBuffMagicAttack       = "BuffMagicAttack"       // Aumenta el Ataque Mágico temporalmente
+	StatusBuffPhysicalDefense   = "BuffPhysicalDefense"   // Aumenta la Defensa Física temporalmente
+	StatusBuffMagicDefense      = "BuffMagicDefense"      // Aumenta la Defensa Mágica temporalmente
+	StatusDebuffPhysicalAttack  = "DebuffPhysicalAttack"  // Reduce el Ataque Físico temporalmente
+	StatusDebuffMagicAttack     = "DebuffMagicAttack"     // Reduce el Ataque Mágico temporalmente
+	StatusDebuffPhysicalDefense = "DebuffPhysicalDefense" // Reduce la Defensa Física temporalmente
+	StatusDebuffMagicDefense    = "DebuffMagicDefense"    // Reduce la Defensa Mágica temporalmente
+	StatusDamageOverTime        = "DamageOverTime"        // Daño repetido cada turno (quemadura, veneno)
+	StatusStun                  = "Stun"                  // Impide actuar durante el turno
 )
 
 // StatusEffect representa un efecto temporal aplicado sobre un Combatant (Character o Enemy)

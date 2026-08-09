@@ -199,6 +199,12 @@ var _ Combatant = (*Character)(nil)
 var _ Combatant = (*Enemy)(nil)
 ```
 
+> **Nota:** esta es la interfaz tal como se introdujo en la Semana 6. La Ampliación
+> de Gameplay descrita más abajo reemplazó `Attack()`/`Defense()` por cuatro
+> estadísticas (`PhysicalAttack`, `MagicAttack`, `PhysicalDefense`, `MagicDefense`)
+> y `ApplyDamage` ganó un parámetro de tipo de daño — ver la sección
+> "Estadísticas Física y Mágica" para el contrato vigente.
+
 ### 2. Interfaz `Usable` — `models/interfaces.go`
 Cualquier objeto que pueda usarse sobre un personaje implementa `Usable`:
 ```go
@@ -226,23 +232,47 @@ Antes de llegar a Concurrencia, GoQuest suma varios sistemas de juego nuevos sob
 la base de interfaces de la Semana 6 — todavía **sin goroutines, channels ni `sync`**
 (esa es la reserva explícita de la sección siguiente).
 
-### 1. Efectos de Estado — `models/status_effect.go`
+### 1. Estadísticas Física y Mágica — `models/character.go`, `models/enemy.go`, `models/interfaces.go`
+
+Un único "Ataque"/"Defensa" se separó en **cuatro** estadísticas: Ataque Físico,
+Ataque Mágico, Defensa Física y Defensa Mágica. Un ataque con arma (o un
+movimiento `Physical` de enemigo) siempre golpea la Defensa Física del objetivo;
+un hechizo (o un movimiento `Magic`) siempre golpea la Defensa Mágica.
+`Combatant` expone `PhysicalAttack()`, `MagicAttack()`, `PhysicalDefense()` y
+`MagicDefense()` en vez de `Attack()`/`Defense()`, y `ApplyDamage` recibe un
+parámetro extra (`MoveKindPhysical`/`MoveKindMagic`) para saber cuál usar.
+
+| Clase | Atq. Físico | Atq. Mágico | Def. Física | Def. Mágica |
+|---|---|---|---|---|
+| Warrior | 22 | 4 | 10 | 4 |
+| Mage | 4 | 20 | 3 | 8 |
+| Rogue | 16 | 8 | 5 | 6 |
+
+El antiguo `MagicPowerBonus()` (bonus de ítems con efecto `BoostMagic`)
+desapareció: ese bonus ahora es parte directa de `EffectiveMagicAttack()`, junto
+con el Ataque Mágico base del personaje — por eso los hechizos (daño y curación)
+ahora escalan con la clase, no solo con el equipo.
+
+### 2. Efectos de Estado — `models/status_effect.go`
 
 Buffs, debuffs y daño-por-turno con duración limitada, en vez de las mutaciones
 permanentes que tenía el proyecto antes. `Combatant` se extendió con
 `AddStatusEffect`, `StatusEffects`, `TickStatusEffects` y `HasStatus`, implementados
-tanto por `Character` como por `Enemy`.
+tanto por `Character` como por `Enemy`. Los tipos de buff/debuff están separados
+por estadística (`BuffPhysicalAttack`, `BuffMagicAttack`, `BuffPhysicalDefense`,
+`BuffMagicDefense` y sus 4 equivalentes `Debuff*`).
 
 | Efecto | Tipo | Magnitud | Duración | Dónde aparece |
 |---|---|---|---|---|
-| Furia de Batalla | BuffAttack | +8 ATK | 3 turnos | Hechizo "Grito de Guerra" (Warrior) |
-| Escudo de Piedra / Piel Pétrea | BuffDefense | +6 DEF | 3 turnos | Auto-buff del Gólem de Piedra |
-| Debilidad | DebuffAttack | -4 ATK | 3 turnos | Efecto de arma `DebuffAttack` + movimientos de enemigos |
-| Fractura | DebuffDefense | -3 DEF | 3 turnos | Efecto de arma `DebuffDefense` + movimientos de enemigos |
-| Quemadura | DamageOverTime | 5 dmg/turno | 3 turnos | Movimiento de fuego (Demonio de Fuego, Dragón) |
+| Furia de Batalla | BuffPhysicalAttack | +8 | 3 turnos | Hechizo "Grito de Guerra" (Warrior) |
+| Escudo de Piedra / Piel Pétrea | BuffPhysicalDefense | +6 | 3 turnos | Auto-buff del Gólem de Piedra / Dragón |
+| Debilidad | DebuffPhysicalAttack | -4 | 3 turnos | Efecto de arma `DebuffAttack` + Esqueleto Guerrero |
+| Fractura | DebuffPhysicalDefense | -3 | 3 turnos | Efecto de arma `DebuffDefense` + Espectro de Hielo |
+| Maldición Debilitante | DebuffMagicAttack | -4 | 3 turnos | Movimiento del Mago Arcano Oscuro |
+| Quemadura | DamageOverTime | 5 dmg/turno | 3 turnos | Movimiento de fuego (Demonio de Fuego) |
 | Aturdimiento | Stun | — | 1 turno | Movimiento especial de jefe (Dragón) |
 
-### 2. Enemigos con Poderes Especiales — `models/enemy_move.go`
+### 3. Enemigos con Poderes Especiales — `models/enemy_move.go`
 
 Cada enemigo ya no repite un único ataque físico genérico: tiene un **moveset**
 (`EnemyMove`) de 2-3 movimientos elegidos al azar según un peso relativo —
@@ -255,22 +285,22 @@ combinando ataque físico, daño mágico elemental, auto-buffs y debuffs al juga
 | Orco Brutal | Golpe Brutal — Físico — 75 · Grito de Guerra Orco — Buff (Furia de Batalla) — 25 |
 | Demonio de Fuego | Garra Ardiente — Físico — 55 · Bola de Fuego — Mágico/Fire — 30 · Quemadura — Debuff (DoT) — 15 |
 | Espectro de Hielo | Golpe Fantasmal — Físico — 60 · Ráfaga Helada — Mágico/Water — 30 · Escarcha Debilitante — Debuff (Fractura) — 10 |
-| Gólem de Piedra | Puño de Piedra — Físico — 60 · Piel Pétrea — Buff (Defensa) — 40 |
+| Gólem de Piedra | Puño de Piedra — Físico — 60 · Piel Pétrea — Buff (Defensa Física) — 40 |
 | Halcón de Tormenta | Picotazo — Físico — 55 · Ráfaga Cortante — Mágico/Wind — 45 |
 | Mago Arcano Oscuro | Golpe de Báculo — Físico — 40 · Rayo Oscuro — Mágico/Dark — 35 · Maldición Debilitante — Debuff (Debilidad) — 25 |
 
-### 3. Jefes — `models/boss.go`
+### 4. Jefes — `models/boss.go`
 
 El **Gran Dragón Carmesí** dejó de mezclarse en el pool aleatorio de enemigos
 comunes. `ShouldTriggerBoss` garantiza un encuentro de jefe (siempre en solitario)
 cuando el jugador alcanza **nivel 3** y completa **5 encuentros comunes** desde el
 último jefe (`Character.EncountersSinceBoss`). Al caer al **50% de su HP máximo**,
-el jefe activa `Enrage()`: un buff de ataque grande que dura el resto del combate.
+el jefe activa `Enrage()`: un buff grande de Ataque Físico que dura el resto del combate.
 
 Moveset del Dragón: Garra Feroz (Físico) · Aliento de Fuego (Mágico/Fire) ·
-Rugido Aterrador (Debuff: Aturdimiento) · Escamas Endurecidas (Buff: Defensa).
+Rugido Aterrador (Debuff: Aturdimiento) · Escamas Endurecidas (Buff: Defensa Física).
 
-### 4. Eventos de Exploración — `game/exploration.go`
+### 5. Eventos de Exploración — `game/exploration.go`
 
 La opción "Explorar Mazmorra" ya no siempre termina en combate:
 
@@ -283,21 +313,21 @@ La opción "Explorar Mazmorra" ya no siempre termina en combate:
 | Mercader Ambulante (mini-tienda) | 5% |
 | Nada | 3% |
 
-### 5. Combates Multienemigo — `game/combat.go`
+### 6. Combates Multienemigo — `game/combat.go`
 
 `StartCombat` recibe `[]*models.Enemy` en vez de un solo enemigo. Un 30% de los
 combates comunes son una oleada de 2 enemigos (`rollEncounterGroup`); si hay más
 de un enemigo vivo, el jugador elige objetivo al atacar o lanzar hechizo. Los jefes
 siempre pelean en solitario.
 
-### 6. Progresión de Talentos — `models/character.go`
+### 7. Progresión de Talentos — `models/character.go`
 
 Al subir de nivel, Vida y Maná máximos siguen creciendo automáticamente, pero
 Ataque y Defensa ya no: el jugador elige un talento permanente entre **Poder de
-Ataque** (+6 ATK), **Voluntad de Hierro** (+5 DEF) o **Vitalidad** (+25 Vida
-Máxima, +15 Maná Máximo).
+Ataque** (+6 Ataque Físico), **Voluntad de Hierro** (+5 Defensa Física) o
+**Vitalidad** (+25 Vida Máxima, +15 Maná Máximo).
 
-### 7. Sistema de Misiones — `models/quest.go`
+### 8. Sistema de Misiones — `models/quest.go`
 
 Misiones simples de "derrota N enemigos" con recompensa de oro y, opcionalmente,
 un objeto. Se otorgan 4 al crear el personaje:

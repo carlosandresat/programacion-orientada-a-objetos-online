@@ -18,9 +18,13 @@ type Combatant interface {
 	Element() string
 	HP() int
 	MaxHP() int
-	Attack() int
-	Defense() int
 	IsAlive() bool
+
+	// --- Estadísticas de Combate (Ataque/Defensa Física y Mágica) ---
+	PhysicalAttack() int
+	MagicAttack() int
+	PhysicalDefense() int
+	MagicDefense() int
 
 	// --- Acciones en combate ---
 	TakeDamage(amount int)
@@ -58,9 +62,19 @@ var _ Usable = (*Item)(nil)
 
 // ApplyDamage calcula y aplica daño entre cualquier par de Combatants.
 // Gracias al polimorfismo, funciona si el atacante es el héroe o un enemigo.
+// damageType (MoveKindPhysical o MoveKindMagic) decide contra cuál defensa del
+// objetivo se calcula el daño: un ataque físico siempre golpea la Defensa Física,
+// uno mágico siempre golpea la Defensa Mágica.
 // El sistema elemental se aplica automáticamente según el elemento del atacante.
-func ApplyDamage(attackerElement string, attackPower int, defender Combatant) (int, string) {
-	baseDamage := attackPower - defender.Defense()
+func ApplyDamage(attackerElement string, attackPower int, defender Combatant, damageType string) (int, string) {
+	var defenseValue int
+	if damageType == MoveKindMagic {
+		defenseValue = defender.MagicDefense()
+	} else {
+		defenseValue = defender.PhysicalDefense()
+	}
+
+	baseDamage := attackPower - defenseValue
 	if baseDamage < 1 {
 		baseDamage = 1
 	}

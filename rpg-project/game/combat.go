@@ -251,10 +251,11 @@ func executePhysicalAttack(player *models.Character, enemies []*models.Enemy) bo
 
 	// Factor de variabilidad aleatoria (+- 15%)
 	variance := 0.85 + (rand.Float64() * 0.30)
-	attackPower := int(float64(player.EffectiveAttack()) * variance)
+	attackPower := int(float64(player.EffectivePhysicalAttack()) * variance)
 
-	// ApplyDamage es una función polimórfica: recibe Combatant, no *Enemy (Semana 6)
-	finalDamage, elemMsg := models.ApplyDamage(weaponElement, attackPower, target)
+	// ApplyDamage es una función polimórfica: recibe Combatant, no *Enemy (Semana 6).
+	// Un ataque con arma siempre es daño Físico, así que golpea la Defensa Física.
+	finalDamage, elemMsg := models.ApplyDamage(weaponElement, attackPower, target, models.MoveKindPhysical)
 
 	fmt.Printf("\n⚔️ Atacas a %s causando %d puntos de daño físico.\n", target.Name(), finalDamage)
 	if elemMsg != "" {
@@ -275,13 +276,13 @@ func executePhysicalAttack(player *models.Character, enemies []*models.Enemy) bo
 func applyWeaponEffect(player *models.Character, enemy *models.Enemy, weapon *models.Item, damageDealt int) {
 	switch weapon.EffectType() {
 	case models.EffectDebuffDefense:
-		enemy.AddStatusEffect(models.NewStatusEffect("Fractura", models.StatusDebuffDefense, models.ElementNone, weapon.EffectValue(), 3))
-		fmt.Printf(" 🛡️ ¡Efecto de [%s]! %s sufre [Fractura] (-%d Defensa durante 3 turnos).\n",
+		enemy.AddStatusEffect(models.NewStatusEffect("Fractura", models.StatusDebuffPhysicalDefense, models.ElementNone, weapon.EffectValue(), 3))
+		fmt.Printf(" 🛡️ ¡Efecto de [%s]! %s sufre [Fractura] (-%d Defensa Física durante 3 turnos).\n",
 			weapon.Name(), enemy.Name(), weapon.EffectValue())
 
 	case models.EffectDebuffAttack:
-		enemy.AddStatusEffect(models.NewStatusEffect("Debilidad", models.StatusDebuffAttack, models.ElementNone, weapon.EffectValue(), 3))
-		fmt.Printf(" ⚔️ ¡Efecto de [%s]! %s sufre [Debilidad] (-%d Ataque durante 3 turnos).\n",
+		enemy.AddStatusEffect(models.NewStatusEffect("Debilidad", models.StatusDebuffPhysicalAttack, models.ElementNone, weapon.EffectValue(), 3))
+		fmt.Printf(" ⚔️ ¡Efecto de [%s]! %s sufre [Debilidad] (-%d Ataque Físico durante 3 turnos).\n",
 			weapon.Name(), enemy.Name(), weapon.EffectValue())
 
 	case models.EffectLifesteal:
@@ -336,11 +337,11 @@ func executeSpellAttack(player *models.Character, enemies []*models.Enemy) bool 
 			return false
 		}
 
-		magicBonus := player.MagicPowerBonus()
-		attackPower := selectedSpell.Power() + magicBonus
+		attackPower := player.EffectiveMagicAttack() + selectedSpell.Power()
 
-		// ApplyDamage polimórfico: el hechizo ataca al Combatant enemigo (Semana 6)
-		finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target)
+		// ApplyDamage polimórfico: el hechizo ataca al Combatant enemigo (Semana 6).
+		// Un hechizo siempre es daño Mágico, así que golpea la Defensa Mágica.
+		finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target, models.MoveKindMagic)
 
 		fmt.Printf("🔮 ¡Lanzas %s! Infliges %d puntos de daño mágico a %s.\n", selectedSpell.Name(), finalDamage, target.Name())
 		if elemMsg != "" {
@@ -349,13 +350,13 @@ func executeSpellAttack(player *models.Character, enemies []*models.Enemy) bool 
 		checkBossEnrage(target)
 
 	case "Heal":
-		healAmount := selectedSpell.Power() + player.MagicPowerBonus()
+		healAmount := selectedSpell.Power() + player.EffectiveMagicAttack()
 		player.Heal(healAmount)
 		fmt.Printf("✨ ¡Lanzas %s y restauras %d puntos de Vida!\n", selectedSpell.Name(), healAmount)
 
 	case "Buff":
-		player.AddStatusEffect(models.NewStatusEffect("Furia de Batalla", models.StatusBuffAttack, models.ElementNone, selectedSpell.Power(), 3))
-		fmt.Printf("💪 ¡Lanzas %s! Ganas [Furia de Batalla] (+%d Ataque durante 3 turnos).\n", selectedSpell.Name(), selectedSpell.Power())
+		player.AddStatusEffect(models.NewStatusEffect("Furia de Batalla", models.StatusBuffPhysicalAttack, models.ElementNone, selectedSpell.Power(), 3))
+		fmt.Printf("💪 ¡Lanzas %s! Ganas [Furia de Batalla] (+%d Ataque Físico durante 3 turnos).\n", selectedSpell.Name(), selectedSpell.Power())
 	}
 
 	return true
@@ -503,16 +504,16 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant) {
 	switch move.Kind() {
 	case models.MoveKindPhysical:
 		variance := 0.85 + (rand.Float64() * 0.30)
-		attackPower := int(float64(attacker.Attack()) * variance)
-		finalDamage, elemMsg := models.ApplyDamage(attacker.Element(), attackPower, defender)
+		attackPower := int(float64(attacker.PhysicalAttack()) * variance)
+		finalDamage, elemMsg := models.ApplyDamage(attacker.Element(), attackPower, defender, models.MoveKindPhysical)
 		fmt.Printf("💥 %s te inflige %d puntos de daño físico.\n", attacker.Name(), finalDamage)
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
 
 	case models.MoveKindMagic:
-		attackPower := attacker.Attack() + move.Power()
-		finalDamage, elemMsg := models.ApplyDamage(move.Element(), attackPower, defender)
+		attackPower := attacker.MagicAttack() + move.Power()
+		finalDamage, elemMsg := models.ApplyDamage(move.Element(), attackPower, defender, models.MoveKindMagic)
 		fmt.Printf("💥 %s te inflige %d puntos de daño mágico.\n", attacker.Name(), finalDamage)
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
