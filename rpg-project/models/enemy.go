@@ -18,6 +18,9 @@ type Enemy struct {
 
 	statusEffects []StatusEffect // Efectos de estado activos (Ampliación Pre-Semana 7)
 	moves         []EnemyMove    // Poderes especiales y ataques disponibles (Ampliación Pre-Semana 7)
+
+	isBoss  bool // true para encuentros de jefe (ver boss.go)
+	enraged bool // true una vez activada la fase de furia (jefes, HP <= 50%)
 }
 
 // newEnemyBase aplica el escalamiento por nivel compartido por enemigos comunes y jefes
@@ -53,6 +56,8 @@ func (e *Enemy) MaxHP() int      { return e.maxHP }
 func (e *Enemy) GoldReward() int { return e.goldReward }
 func (e *Enemy) XPReward() int   { return e.xpReward }
 func (e *Enemy) IsAlive() bool   { return e.hp > 0 }
+func (e *Enemy) IsBoss() bool    { return e.isBoss }
+func (e *Enemy) IsEnraged() bool { return e.enraged }
 
 // Attack devuelve el ataque base más el modificador de los efectos de estado activos
 func (e *Enemy) Attack() int {

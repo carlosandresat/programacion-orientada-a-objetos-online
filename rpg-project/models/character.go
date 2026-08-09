@@ -25,6 +25,8 @@ type Character struct {
 	spells    []Spell // Slice de Structs (Semana 3 & 4)
 
 	statusEffects []StatusEffect // Efectos de estado activos (Ampliación Pre-Semana 7)
+
+	encountersSinceBoss int // Encuentros comunes desde el último jefe (Ampliación Pre-Semana 7)
 }
 
 // Constructor NewCharacter instancía un héroe según su clase elegida
@@ -247,6 +249,12 @@ func (c *Character) TickStatusEffects() []string {
 func (c *Character) HasStatus(kind string) bool {
 	return hasStatusKind(c.statusEffects, kind)
 }
+
+// Contador de Encuentros para Jefes (Ampliación Pre-Semana 7)
+
+func (c *Character) EncountersSinceBoss() int { return c.encountersSinceBoss }
+func (c *Character) RecordEncounter()         { c.encountersSinceBoss++ }
+func (c *Character) ResetBossCounter()        { c.encountersSinceBoss = 0 }
 
 // Equipamiento (Validaciones Semana 5)
 func (c *Character) EquipWeapon(item *Item) error {
