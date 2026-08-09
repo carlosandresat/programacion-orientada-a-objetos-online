@@ -31,10 +31,8 @@ func main() {
 
 		switch choice {
 		case 1:
-			// Exploración y Combate Aleatorio
-			enemy := models.GetRandomEnemy(player.Level())
-			victorious := game.StartCombat(player, []*models.Enemy{enemy})
-			if !victorious && !player.IsAlive() {
+			// Exploración: combate, hallazgos, trampas, mercader ambulante o jefe
+			if game.Explore(player) {
 				fmt.Println("\n🪦 GAME OVER — Has caído en la mazmorra. ¡Inténtalo de nuevo!")
 				os.Exit(0)
 			}
