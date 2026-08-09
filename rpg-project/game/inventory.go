@@ -65,13 +65,10 @@ func OpenInventory(player *models.Character) {
 		switch subChoice {
 		case 1:
 			if selectedItem.IsConsumable() {
-				// Usar consumible
+				// Usar consumible (Usable — Semana 6 Polimorfismo)
 				item, err := player.RemoveFromBag(itemIdx)
 				if err == nil {
-					// Aplicar restauración según el tipo de valor
-					player.Heal(item.ValueInt())
-					player.RestoreMP(item.ValueInt() / 2)
-					fmt.Printf("✨ ¡Has consumido %s! Restauraste salud y maná.\n", item.Name())
+					fmt.Println(" ", item.Use(player))
 				}
 			} else if selectedItem.IsWeapon() {
 				// Equipar Arma

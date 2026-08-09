@@ -144,14 +144,14 @@ func executePhysicalAttack(player *models.Character, enemy *models.Enemy) bool {
 func applyWeaponEffect(player *models.Character, enemy *models.Enemy, weapon *models.Item, damageDealt int) {
 	switch weapon.EffectType() {
 	case models.EffectDebuffDefense:
-		enemy.ReduceDefense(weapon.EffectValue())
-		fmt.Printf(" 🛡️ ¡Efecto de [%s]! Redujiste la defensa de %s en -%d (Defensa actual: %d).\n",
-			weapon.Name(), enemy.Name(), weapon.EffectValue(), enemy.Defense())
+		enemy.AddStatusEffect(models.NewStatusEffect("Fractura", models.StatusDebuffDefense, models.ElementNone, weapon.EffectValue(), 3))
+		fmt.Printf(" 🛡️ ¡Efecto de [%s]! %s sufre [Fractura] (-%d Defensa durante 3 turnos).\n",
+			weapon.Name(), enemy.Name(), weapon.EffectValue())
 
 	case models.EffectDebuffAttack:
-		enemy.ReduceAttack(weapon.EffectValue())
-		fmt.Printf(" ⚔️ ¡Efecto de [%s]! Redujiste el ataque de %s en -%d (Ataque actual: %d).\n",
-			weapon.Name(), enemy.Name(), weapon.EffectValue(), enemy.Attack())
+		enemy.AddStatusEffect(models.NewStatusEffect("Debilidad", models.StatusDebuffAttack, models.ElementNone, weapon.EffectValue(), 3))
+		fmt.Printf(" ⚔️ ¡Efecto de [%s]! %s sufre [Debilidad] (-%d Ataque durante 3 turnos).\n",
+			weapon.Name(), enemy.Name(), weapon.EffectValue())
 
 	case models.EffectLifesteal:
 		healAmount := (damageDealt * weapon.EffectValue()) / 100
@@ -216,8 +216,8 @@ func executeSpellAttack(player *models.Character, enemy *models.Enemy) bool {
 		fmt.Printf("✨ ¡Lanzas %s y restauras %d puntos de Vida!\n", selectedSpell.Name(), healAmount)
 
 	case "Buff":
-		fmt.Printf("💪 ¡Lanzas %s y te imbuyes de poder de combate!\n", selectedSpell.Name())
-		player.Heal(10)
+		player.AddStatusEffect(models.NewStatusEffect("Furia de Batalla", models.StatusBuffAttack, models.ElementNone, selectedSpell.Power(), 3))
+		fmt.Printf("💪 ¡Lanzas %s! Ganas [Furia de Batalla] (+%d Ataque durante 3 turnos).\n", selectedSpell.Name(), selectedSpell.Power())
 	}
 
 	return true
@@ -255,9 +255,7 @@ func executeUseItem(player *models.Character) bool {
 	realIdx := consumables[choice-1]
 	item, err := player.RemoveFromBag(realIdx)
 	if err == nil {
-		player.Heal(item.ValueInt())
-		player.RestoreMP(item.ValueInt() / 2)
-		fmt.Printf("🧪 ¡Has usado %s! Restauraste salud.\n", item.Name())
+		fmt.Println(" ", item.Use(player))
 		return true
 	}
 

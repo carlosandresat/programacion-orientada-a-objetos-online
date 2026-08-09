@@ -23,6 +23,8 @@ type Character struct {
 	armor     *Item   // Struct Composition
 	bag       []Item  // Slice de Structs (Semana 3 & 4)
 	spells    []Spell // Slice de Structs (Semana 3 & 4)
+
+	statusEffects []StatusEffect // Efectos de estado activos (Ampliación Pre-Semana 7)
 }
 
 // Constructor NewCharacter instancía un héroe según su clase elegida
@@ -143,20 +145,28 @@ func (c *Character) Bag() []Item   { return c.bag }
 func (c *Character) Spells() []Spell { return c.spells }
 func (c *Character) IsAlive() bool { return c.hp > 0 }
 
-// EffectiveAttack calcula el ataque total sumando el arma equipada
+// EffectiveAttack calcula el ataque total sumando el arma equipada y los efectos de estado activos
 func (c *Character) EffectiveAttack() int {
 	atk := c.attack
 	if c.weapon != nil {
 		atk += c.weapon.ValueInt()
 	}
+	atk += sumModifier(c.statusEffects, StatusBuffAttack, StatusDebuffAttack)
+	if atk < 1 {
+		atk = 1
+	}
 	return atk
 }
 
-// EffectiveDefense calcula la defensa total sumando la armadura equipada
+// EffectiveDefense calcula la defensa total sumando la armadura equipada y los efectos de estado activos
 func (c *Character) EffectiveDefense() int {
 	def := c.defense
 	if c.armor != nil {
 		def += c.armor.ValueInt()
+	}
+	def += sumModifier(c.statusEffects, StatusBuffDefense, StatusDebuffDefense)
+	if def < 0 {
+		def = 0
 	}
 	return def
 }
@@ -216,6 +226,28 @@ func (c *Character) TakeDamage(amount int) {
 	}
 }
 
+// Efectos de Estado (Ampliación Pre-Semana 7) — implementan Combatant
+
+func (c *Character) AddStatusEffect(se StatusEffect) {
+	c.statusEffects = append(c.statusEffects, se)
+}
+
+func (c *Character) StatusEffects() []StatusEffect {
+	return c.statusEffects
+}
+
+// TickStatusEffects reduce la duración de cada efecto activo, aplica el daño de los
+// efectos de daño-por-turno y elimina los que ya expiraron.
+func (c *Character) TickStatusEffects() []string {
+	updated, messages := tickStatusEffects(c.statusEffects, c.name, c.TakeDamage)
+	c.statusEffects = updated
+	return messages
+}
+
+func (c *Character) HasStatus(kind string) bool {
+	return hasStatusKind(c.statusEffects, kind)
+}
+
 // Equipamiento (Validaciones Semana 5)
 func (c *Character) EquipWeapon(item *Item) error {
 	if item == nil || !item.IsWeapon() {
@@ -268,11 +300,12 @@ func (c *Character) LearnSpell(spell Spell) {
 // GainXP suma experiencia y gestiona el aumento de nivel (Level Up)
 func (c *Character) GainXP(amount int) bool {
 	c.xp += amount
-	if c.xp >= c.xpToNext {
+	leveledUp := false
+	for c.xp >= c.xpToNext {
 		c.levelUp()
-		return true
+		leveledUp = true
 	}
-	return false
+	return leveledUp
 }
 
 func (c *Character) levelUp() {

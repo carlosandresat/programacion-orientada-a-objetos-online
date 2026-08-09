@@ -15,6 +15,8 @@ type Enemy struct {
 	defense    int
 	goldReward int
 	xpReward   int
+
+	statusEffects []StatusEffect // Efectos de estado activos (Ampliación Pre-Semana 7)
 }
 
 // Constructor de Enemigo
@@ -36,15 +38,31 @@ func NewEnemy(name, element string, level, baseHP, baseAttack, baseDefense, gold
 }
 
 // Getters (Semana 5 Encapsulación)
-func (e *Enemy) Name() string       { return e.name }
-func (e *Enemy) Element() string    { return e.element }
-func (e *Enemy) HP() int            { return e.hp }
-func (e *Enemy) MaxHP() int         { return e.maxHP }
-func (e *Enemy) Attack() int        { return e.attack }
-func (e *Enemy) Defense() int       { return e.defense }
-func (e *Enemy) GoldReward() int    { return e.goldReward }
-func (e *Enemy) XPReward() int      { return e.xpReward }
-func (e *Enemy) IsAlive() bool      { return e.hp > 0 }
+func (e *Enemy) Name() string    { return e.name }
+func (e *Enemy) Element() string { return e.element }
+func (e *Enemy) HP() int         { return e.hp }
+func (e *Enemy) MaxHP() int      { return e.maxHP }
+func (e *Enemy) GoldReward() int { return e.goldReward }
+func (e *Enemy) XPReward() int   { return e.xpReward }
+func (e *Enemy) IsAlive() bool   { return e.hp > 0 }
+
+// Attack devuelve el ataque base más el modificador de los efectos de estado activos
+func (e *Enemy) Attack() int {
+	atk := e.attack + sumModifier(e.statusEffects, StatusBuffAttack, StatusDebuffAttack)
+	if atk < 1 {
+		atk = 1
+	}
+	return atk
+}
+
+// Defense devuelve la defensa base más el modificador de los efectos de estado activos
+func (e *Enemy) Defense() int {
+	def := e.defense + sumModifier(e.statusEffects, StatusBuffDefense, StatusDebuffDefense)
+	if def < 0 {
+		def = 0
+	}
+	return def
+}
 
 // Métodos de Modificación / Mutación (Receptor por puntero - Semana 4)
 func (e *Enemy) TakeDamage(amount int) {
@@ -54,18 +72,26 @@ func (e *Enemy) TakeDamage(amount int) {
 	}
 }
 
-func (e *Enemy) ReduceDefense(amount int) {
-	e.defense -= amount
-	if e.defense < 0 {
-		e.defense = 0
-	}
+// Efectos de Estado (Ampliación Pre-Semana 7) — implementan Combatant.
+// Reemplazan a los antiguos ReduceDefense/ReduceAttack, que modificaban al
+// enemigo de forma permanente sin ninguna expiración.
+
+func (e *Enemy) AddStatusEffect(se StatusEffect) {
+	e.statusEffects = append(e.statusEffects, se)
 }
 
-func (e *Enemy) ReduceAttack(amount int) {
-	e.attack -= amount
-	if e.attack < 1 {
-		e.attack = 1
-	}
+func (e *Enemy) StatusEffects() []StatusEffect {
+	return e.statusEffects
+}
+
+func (e *Enemy) TickStatusEffects() []string {
+	updated, messages := tickStatusEffects(e.statusEffects, e.name, e.TakeDamage)
+	e.statusEffects = updated
+	return messages
+}
+
+func (e *Enemy) HasStatus(kind string) bool {
+	return hasStatusKind(e.statusEffects, kind)
 }
 
 // StatusString muestra información básica del enemigo

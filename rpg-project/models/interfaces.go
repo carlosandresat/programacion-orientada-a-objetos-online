@@ -25,6 +25,12 @@ type Combatant interface {
 	// --- Acciones en combate ---
 	TakeDamage(amount int)
 	StatusString() string
+
+	// --- Efectos de Estado (Ampliación Pre-Semana 7) ---
+	AddStatusEffect(se StatusEffect)
+	StatusEffects() []StatusEffect
+	TickStatusEffects() []string
+	HasStatus(kind string) bool
 }
 
 // Usable define el contrato para cualquier objeto que pueda ser utilizado sobre un Character.
@@ -73,7 +79,19 @@ func ApplyDamage(attackerElement string, attackPower int, defender Combatant) (i
 // Demuestra que una sola función puede recibir al héroe o al enemigo sin distinción.
 func PrintCombatStatus(c Combatant) {
 	bar := buildHPBar(c.HP(), c.MaxHP())
-	fmt.Printf("  %-25s HP: [%s] %d/%d\n", c.Name(), bar, c.HP(), c.MaxHP())
+	fmt.Printf("  %-25s HP: [%s] %d/%d%s\n", c.Name(), bar, c.HP(), c.MaxHP(), statusEffectsSummary(c.StatusEffects()))
+}
+
+// statusEffectsSummary arma un texto corto con los efectos activos, ej. " [Furia de Batalla:3] [Quemadura:2]"
+func statusEffectsSummary(effects []StatusEffect) string {
+	if len(effects) == 0 {
+		return ""
+	}
+	summary := ""
+	for _, effect := range effects {
+		summary += fmt.Sprintf(" [%s:%d]", effect.Name(), effect.RemainingTurns())
+	}
+	return summary
 }
 
 // buildHPBar construye una barra visual de vida (helper no exportado)
