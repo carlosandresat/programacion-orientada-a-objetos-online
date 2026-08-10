@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"rpg-project/models"
+	"time"
 )
 
 // Explore resuelve la opción "Explorar Mazmorra" del menú principal: una tirada ponderada
@@ -18,6 +19,10 @@ func Explore(party *models.Party, zone models.Zone) bool {
 	}
 
 	fmt.Printf("\n🗺️ El party se adentra en: %s.\n", zone.Name())
+	// CONCURRENCIA EJEMPLO (Bloque 12 / Semana 7): animación de carga al entrar a la zona
+	// (ver playLoadingAnimation más abajo). El mismo helper se reutiliza al enfrentar a un
+	// jefe (game/bossmenu.go).
+	playLoadingAnimation("🌀 Cargando la zona", 450*time.Millisecond)
 
 	roll := rand.Intn(100)
 	switch {
@@ -52,7 +57,12 @@ func Explore(party *models.Party, zone models.Zone) bool {
 }
 
 func exploreCombat(zone models.Zone, party *models.Party) bool {
-	enemies := rollEncounterGroup(zone, party.AverageLevel())
+	// CONCURRENCIA EJEMPLO (Bloque 12 / Semana 7): la oleada se arma en su propia goroutine
+	// (ver rollEncounterGroupAsync) mientras se imprime el resto del flujo de exploración; se
+	// recoge del canal justo antes de que StartCombat la necesite.
+	enemyCh := rollEncounterGroupAsync(zone, party.AverageLevel())
+	fmt.Println("🌫️ Algo se mueve entre la maleza...")
+	enemies := <-enemyCh
 	victorious := StartCombat(party, enemies)
 	return !victorious && party.IsWiped()
 }
@@ -67,13 +77,30 @@ func rollEncounterGroup(zone models.Zone, level int) []*models.Enemy {
 	return []*models.Enemy{zone.RandomEnemy(level)}
 }
 
+// rollEncounterGroupAsync arranca rollEncounterGroup en su propia goroutine y devuelve un
+// canal de solo lectura por el que llega el resultado (CONCURRENCIA EJEMPLO, Bloque 12):
+// armar la oleada de un bioma solo lee datos de la zona y del bestiario
+// (models.EnemyBestiary) sin tocar ningún estado compartido -- bajo riesgo -- así que es
+// seguro calcularla en paralelo mientras el jugador todavía ve el resto del flujo de
+// exploración en pantalla.
+func rollEncounterGroupAsync(zone models.Zone, level int) <-chan []*models.Enemy {
+	ch := make(chan []*models.Enemy, 1)
+	go func() {
+		ch <- rollEncounterGroup(zone, level)
+	}()
+	return ch
+}
+
 // exploreAmbush es un combate normal salvo que los enemigos entran con una Velocidad
 // abrumadora durante la primera ronda (Bloque 11): la cola de iniciativa (Bloque 3) ya
 // decide el orden por Velocidad descendente, así que basta con darles un empujón temporal
 // para garantizar que golpeen primero, sin reescribir el motor de turnos.
 func exploreAmbush(zone models.Zone, party *models.Party) bool {
+	// CONCURRENCIA EJEMPLO (Bloque 12): mismo patrón que exploreCombat -- la oleada se arma
+	// en paralelo mientras se imprime el aviso de la emboscada.
+	enemyCh := rollEncounterGroupAsync(zone, party.AverageLevel())
 	fmt.Println("\n🗡️ ¡EMBOSCADA! Un grupo de enemigos ataca por sorpresa antes de que el party pueda reaccionar.")
-	enemies := rollEncounterGroup(zone, party.AverageLevel())
+	enemies := <-enemyCh
 	for _, e := range enemies {
 		e.AddStatusEffect(models.NewStatusEffect("Ventaja de Emboscada", models.StatusBuffSpeed, models.ElementNone, 999, 1))
 	}
@@ -284,4 +311,32 @@ func exploreWoundedTraveler(party *models.Party) {
 	reward := 30 + rand.Intn(41)
 	party.AddGold(reward)
 	fmt.Printf("🙏 ¡El viajero se recupera y, agradecido, comparte %d de oro con el party antes de partir!\n", reward)
+}
+
+// ==================================================
+// ANIMACIÓN DE CARGA (Bloque 12 — Concurrencia, Semana 7)
+// ==================================================
+
+// playLoadingAnimation imprime message seguido de puntos suspensivos durante duration,
+// combinando un time.Ticker (el pulso visual de cada punto) con select + time.After (el
+// corte final) -- CONCURRENCIA EJEMPLO. Se usa al entrar a una zona (Explore, arriba) y al
+// enfrentar a un jefe (game.ChallengeBoss, en game/bossmenu.go). Es el mismo par de
+// primitivas -- select y time.After -- que necesitaría el temporizador de turno documentado
+// como reto opcional en game/combat.go, aquí aplicado a algo de bajo riesgo: solo imprime en
+// pantalla, no compite con ninguna otra fuente de entrada.
+func playLoadingAnimation(message string, duration time.Duration) {
+	fmt.Print(message)
+	ticker := time.NewTicker(150 * time.Millisecond)
+	defer ticker.Stop()
+	timeout := time.After(duration)
+
+	for {
+		select {
+		case <-ticker.C:
+			fmt.Print(".")
+		case <-timeout:
+			fmt.Println()
+			return
+		}
+	}
 }

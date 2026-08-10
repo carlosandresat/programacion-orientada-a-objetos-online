@@ -3,6 +3,7 @@ package game
 import (
 	"fmt"
 	"rpg-project/models"
+	"time"
 )
 
 // ChallengeBoss muestra el roster de jefes disponibles (opción "Enfrentar a un
@@ -47,6 +48,9 @@ func ChallengeBoss(party *models.Party) bool {
 	}
 
 	boss := models.BossRoster[choice-1].Build()
+	// CONCURRENCIA EJEMPLO (Bloque 12 / Semana 7): mismo helper de animación de carga que
+	// game.Explore al entrar a una zona (ver playLoadingAnimation en game/exploration.go).
+	playLoadingAnimation(fmt.Sprintf("🌀 Invocando a %s", boss.Name()), 450*time.Millisecond)
 	fmt.Printf("\n👑 ¡El party se enfrenta a %s por voluntad propia!\n", boss.Name())
 	victorious := StartCombat(party, []*models.Enemy{boss})
 	return !victorious && party.IsWiped()
