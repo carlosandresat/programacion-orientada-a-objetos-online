@@ -158,7 +158,11 @@ var BossRoster = []BossEntry{
 				NewAttackMove("Torrente Profundo", MoveKindMagic, ElementWater, 20, 45),
 				NewEffectMove("Escamas Abisales", MoveKindBuff, StatusBuffPhysicalDefense, ElementWater, 10, 3, 20),
 			).WithStatusResistance(UniformStatusResistance(0.65)).
-				WithLoot(bossLoot("Grimorio: Restauración Total", "Grimorio: Resplandor Divino")...).
+				// El botín incluye, además de los Grimorios habituales, una probabilidad de
+				// soltar el accesorio Legendario "Corazón del Leviatán" (Bloque 10): los
+				// Legendarios solo caen de jefes, nunca se venden en la tienda.
+				WithLoot(append(bossLoot("Grimorio: Restauración Total", "Grimorio: Resplandor Divino"),
+					NewLootEntry(NewLegendaryLeviathanHeart(), 30))...).
 				WithPhases(
 					NewBossPhase(55, "🌊 ¡El Leviatán abre una fosa abisal! Su ofensiva mágica se vuelve aplastante.",
 						NewAttackMove("Coletazo Abisal", MoveKindPhysical, ElementNone, 0, 20),
@@ -183,7 +187,10 @@ var BossRoster = []BossEntry{
 				NewAttackMove("Garra Feroz", MoveKindPhysical, ElementNone, 0, 70),
 				NewEffectMove("Escamas Endurecidas", MoveKindBuff, StatusBuffPhysicalDefense, ElementFire, 6, 3, 30),
 			).WithStatusResistance(UniformStatusResistance(0.7)).
-				WithLoot(bossLoot("Grimorio: Infierno")...).
+				// El botín incluye, además del Grimorio, una probabilidad de soltar el arma
+				// Legendaria "Colmillo del Dragón Carmesí" (Bloque 10): los Legendarios solo
+				// caen de jefes, nunca se venden en la tienda.
+				WithLoot(append(bossLoot("Grimorio: Infierno"), NewLootEntry(NewLegendaryDragonFang(), 30))...).
 				WithPhases(
 					NewBossPhase(70, "🔥 ¡El Gran Dragón Carmesí despliega su Aliento de Fuego! Ya no basta con resistir sus garras.",
 						NewAttackMove("Garra Feroz", MoveKindPhysical, ElementNone, 0, 45),
