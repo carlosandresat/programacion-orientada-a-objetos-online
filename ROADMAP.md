@@ -20,7 +20,7 @@
 - [x] **Bloque 9** — Jefes multifase y diseño anti-solo
 - [x] **Bloque 10** — Ítems: catálogo, rareza, accesorios y tácticos
 - [x] **Bloque 11** — Exploración: bonos persistentes, eventos y zonas
-- [ ] **Bloque 12** — Concurrencia (Semana 7)
+- [x] **Bloque 12** — Concurrencia (Semana 7)
 - [ ] **Bloque 13** — Calidad de vida y documentación final
 
 **Orden de ejecución:** estrictamente 1 → 2 → 3 → … → 13. Cada bloque asume que los
