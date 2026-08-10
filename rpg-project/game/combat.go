@@ -297,13 +297,15 @@ func fireEnemyDefeatedTriggers(attacker *models.Character, target *models.Enemy,
 // fireDamageTakenTriggers dispara OnDamageTaken y, si el aliado sigue con vida, también
 // OnLowHP sobre quien acaba de recibir daño de un enemigo. Los disparadores viven solo en
 // Character (Bloque 6): los enemigos aún no tienen su propio kit, así que si el defensor no
-// es un aliado del party simplemente no hay nada que disparar.
-func fireDamageTakenTriggers(defender models.Combatant, rival models.Combatant, damage int, turn int) {
+// es un aliado del party simplemente no hay nada que disparar. kind (MoveKindPhysical o
+// MoveKindMagic) viaja en el contexto para que talentos-truco como "Contraataque" (Bloque 7)
+// puedan reaccionar solo a un tipo de golpe.
+func fireDamageTakenTriggers(defender models.Combatant, rival models.Combatant, damage int, kind string, turn int) {
 	ally, ok := defender.(*models.Character)
 	if !ok {
 		return
 	}
-	ctx := &models.TriggerContext{Owner: ally, Rival: rival, Damage: damage, Turn: turn}
+	ctx := &models.TriggerContext{Owner: ally, Rival: rival, Damage: damage, Kind: kind, Turn: turn}
 	printTriggerMessages(ally.FireTriggers(models.OnDamageTaken, ctx))
 	if ally.IsAlive() {
 		printTriggerMessages(ally.FireTriggers(models.OnLowHP, ctx))
@@ -328,6 +330,19 @@ func reportVictory(party *models.Party, enemies []*models.Enemy) {
 	}
 
 	members := party.Members()
+
+	// Talento "Botín Afortunado" (Bloque 7): cada miembro que lo tenga suma su % al bono de
+	// Oro crudo de la oleada, antes de sumarlo al fondo común del party.
+	goldBonusPercent := 0
+	for _, m := range members {
+		goldBonusPercent += m.GoldBonusPercent()
+	}
+	if goldBonusPercent > 0 {
+		bonusGold := (totalGold * goldBonusPercent) / 100
+		totalGold += bonusGold
+		fmt.Printf("🍀 ¡Botín Afortunado! +%d Oro extra (+%d%% acumulado del party)\n", bonusGold, goldBonusPercent)
+	}
+
 	bonusMultiplier := party.XPBonusMultiplier()
 	xpPerMember := 0
 	if len(members) > 0 {
@@ -589,8 +604,9 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 		fmt.Printf("✨ ¡%s lanza %s y restaura %d puntos de Vida!\n", attacker.Name(), selectedSpell.Name(), healAmount)
 
 	case models.SpellBuff:
-		attacker.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), selectedSpell.StatusKind(), selectedSpell.Element(), selectedSpell.Power(), selectedSpell.Duration()))
-		fmt.Printf("💪 ¡%s lanza %s! Gana un efecto (+%d) durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), selectedSpell.Power(), selectedSpell.Duration())
+		duration := selectedSpell.Duration() + attacker.StatusDurationBonus()
+		attacker.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), selectedSpell.StatusKind(), selectedSpell.Element(), selectedSpell.Power(), duration))
+		fmt.Printf("💪 ¡%s lanza %s! Gana un efecto (+%d) durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), selectedSpell.Power(), duration)
 
 	case models.SpellDebuff:
 		targets, multiplier := spellTargets(enemies, selectedSpell)
@@ -599,9 +615,12 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 			return false
 		}
 		magnitude := int(float64(selectedSpell.Power()) * multiplier)
+		// Talento "Llama Persistente" (Bloque 7): extiende la duración de los efectos de
+		// estado que este personaje inflige, propios o sobre enemigos.
+		duration := selectedSpell.Duration() + attacker.StatusDurationBonus()
 		for _, target := range targets {
-			target.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), selectedSpell.StatusKind(), selectedSpell.Element(), magnitude, selectedSpell.Duration()))
-			fmt.Printf("☠️ ¡%s lanza %s sobre %s! Sufre un efecto (-%d) durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), target.Name(), magnitude, selectedSpell.Duration())
+			target.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), selectedSpell.StatusKind(), selectedSpell.Element(), magnitude, duration))
+			fmt.Printf("☠️ ¡%s lanza %s sobre %s! Sufre un efecto (-%d) durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), target.Name(), magnitude, duration)
 		}
 
 	case models.SpellDoT:
@@ -611,9 +630,10 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 			return false
 		}
 		magnitude := int(float64(selectedSpell.Power()) * multiplier)
+		duration := selectedSpell.Duration() + attacker.StatusDurationBonus()
 		for _, target := range targets {
-			target.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), models.StatusDamageOverTime, selectedSpell.Element(), magnitude, selectedSpell.Duration()))
-			fmt.Printf("🔥 ¡%s lanza %s sobre %s! Sufrirá %d de daño por turno durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), target.Name(), magnitude, selectedSpell.Duration())
+			target.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), models.StatusDamageOverTime, selectedSpell.Element(), magnitude, duration))
+			fmt.Printf("🔥 ¡%s lanza %s sobre %s! Sufrirá %d de daño por turno durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), target.Name(), magnitude, duration)
 		}
 
 	case models.SpellRiskyPhysical:
@@ -920,7 +940,7 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant, turn int) {
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
-		fireDamageTakenTriggers(defender, attacker, finalDamage, turn)
+		fireDamageTakenTriggers(defender, attacker, finalDamage, models.MoveKindPhysical, turn)
 
 	case models.MoveKindMagic:
 		attackPower := attacker.MagicAttack() + move.Power()
@@ -929,7 +949,7 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant, turn int) {
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
-		fireDamageTakenTriggers(defender, attacker, finalDamage, turn)
+		fireDamageTakenTriggers(defender, attacker, finalDamage, models.MoveKindMagic, turn)
 
 	case models.MoveKindBuff:
 		attacker.AddStatusEffect(models.NewStatusEffect(move.Name(), move.StatusKind(), move.Element(), move.Power(), move.Duration()))
