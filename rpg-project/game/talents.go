@@ -7,11 +7,12 @@ import (
 
 // PromptTalentChoice muestra el menú de selección de talento cuando el jugador
 // tiene un punto pendiente (otorgado al subir de nivel — ver Character.levelUp).
-// Las 3 opciones se generan al azar por models.RollTalentOptions: normalmente de
-// tier Base con una chance baja de salir en Plus/Extra Plus, salvo en niveles
-// múltiplos de 5 (las 3 en Plus) o de 10 (las 3 en Extra Plus).
+// Las 3 opciones se generan al azar por models.RollTalentOptions, ya filtradas por la
+// clase del personaje (Bloque 7): normalmente de tier Base con una chance baja de salir
+// en Plus/Extra Plus, salvo en niveles múltiplos de 5 (las 3 en Plus) o de 10 (las 3 en
+// Extra Plus).
 func PromptTalentChoice(player *models.Character) {
-	options := models.RollTalentOptions(player.Level())
+	options := models.RollTalentOptions(player.Level(), player.Class())
 
 	fmt.Println("\n=======================================================")
 	fmt.Println("🌟 ¡NUEVO TALENTO DISPONIBLE! Elige una mejora permanente:")

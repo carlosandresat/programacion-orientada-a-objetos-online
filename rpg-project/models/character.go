@@ -37,6 +37,12 @@ type Character struct {
 	bloodthirstPercent int // Robavida permanente en ataques físicos, talento "Sed de Sangre" (%)
 	fleetFootedPercent int // Bonus permanente a la probabilidad de huir, talento "Pies Ligeros" (%)
 
+	// Talentos-truco pasivos (Bloque 7): no reaccionan a un evento puntual del turno, así
+	// que viven como campos simples en vez de como CombatTrigger (mismo criterio que
+	// bloodthirstPercent/fleetFootedPercent de arriba).
+	statusDurationBonus int // +turnos de duración a los efectos de estado propios, "Llama Persistente"
+	goldBonusPercent    int // % extra de Oro obtenido en combate, "Botín Afortunado"
+
 	quests []Quest // Misiones activas y completadas (Ampliación Pre-Semana 7)
 
 	// starterKitGranted evita que un personaje reciba dos veces el oro y las pociones
@@ -323,6 +329,8 @@ func (c *Character) FireTriggers(event TriggerEvent, ctx *TriggerContext) []stri
 func (c *Character) PendingTalentPoints() int { return c.pendingTalentPoints }
 func (c *Character) BloodthirstPercent() int  { return c.bloodthirstPercent }
 func (c *Character) FleetFootedPercent() int  { return c.fleetFootedPercent }
+func (c *Character) StatusDurationBonus() int { return c.statusDurationBonus }
+func (c *Character) GoldBonusPercent() int    { return c.goldBonusPercent }
 
 // ApplyTalent gasta un punto de talento pendiente en la opción elegida (ya con su
 // tier y magnitud resueltos por models.RollTalentOptions) (Manejo de Errores - Semana 5).
@@ -346,10 +354,28 @@ func (c *Character) ApplyTalent(option TalentOption) error {
 	case TalentManaWell:
 		c.maxMP += option.Magnitude
 		c.mp = c.maxMP
+	case TalentSpeed:
+		c.speed += option.Magnitude
 	case TalentBloodthirst:
 		c.bloodthirstPercent += option.Magnitude
 	case TalentFleetFooted:
 		c.fleetFootedPercent += option.Magnitude
+
+	// Talentos-truco (Bloque 7): los que reaccionan a un evento puntual se resuelven
+	// añadiendo un CombatTrigger nuevo (ver builders en trigger.go); los que no, sumando
+	// directo a su campo pasivo, igual que Sed de Sangre/Pies Ligeros arriba.
+	case TalentOpportunistStrike:
+		c.AddTrigger(opportunisticStrikeTrigger(option.Name, option.Tier, option.Magnitude))
+	case TalentCounterattack:
+		c.AddTrigger(counterattackTrigger(option.Name, option.Tier, option.Magnitude))
+	case TalentLingeringFlame:
+		c.statusDurationBonus += option.Magnitude
+	case TalentSecondWind:
+		c.AddTrigger(secondWindTrigger(option.Name, option.Magnitude))
+	case TalentHarvest:
+		c.AddTrigger(harvestTrigger(option.Name, option.Tier, option.Magnitude))
+	case TalentLuckyLoot:
+		c.goldBonusPercent += option.Magnitude
 	default:
 		return errors.New("talento inválido")
 	}

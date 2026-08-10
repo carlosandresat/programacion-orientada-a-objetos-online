@@ -27,12 +27,14 @@ const (
 
 // TriggerContext reúne lo que un disparador puede necesitar para decidir su efecto y
 // redactar su propio mensaje: el dueño del disparador, el Combatant rival involucrado (puede
-// ser nil si el evento no tiene un rival directo, ej. OnTurnStart), el daño involucrado y el
-// turno actual de la ronda.
+// ser nil si el evento no tiene un rival directo, ej. OnTurnStart), el daño involucrado, el
+// tipo de golpe que lo causó (MoveKindPhysical/MoveKindMagic, usado por talentos-truco como
+// Contraataque que solo reaccionan a un tipo de daño concreto -- Bloque 7) y el turno actual.
 type TriggerContext struct {
 	Owner  *Character
 	Rival  Combatant
 	Damage int
+	Kind   string
 	Turn   int
 }
 
@@ -125,5 +127,69 @@ func exampleEnemyDefeatedTrigger() CombatTrigger {
 	return NewCombatTrigger("Grito de Victoria", OnEnemyDefeated, 30, 3, func(ctx *TriggerContext) string {
 		ctx.Owner.RestoreMP(10)
 		return fmt.Sprintf("📣 ¡Grito de Victoria! %s recupera 10 de Maná tras la victoria.", ctx.Owner.Name())
+	})
+}
+
+// ==================================================
+// TALENTOS-TRUCO (Bloque 7)
+// ==================================================
+// Los talentos-truco reales que el jugador puede elegir al subir de nivel (a diferencia de
+// los tres disparadores de ejemplo de arriba, que solo demostraban el motor). Cada builder
+// recibe ya resueltos el nombre y la magnitud principal desde models.talentPool
+// (ver Character.ApplyTalent en character.go), y calcula por su cuenta cualquier segundo
+// número que necesite (duración, usos por combate) según el tier con tierScale.
+
+// opportunisticStrikeTrigger es "Golpe Oportunista" (exclusivo Rogue): al golpear con el
+// arma a un enemigo que ya sufre un efecto de Daño por Turno, le aplica gratis (sin gastar
+// el turno ni maná) el debuff [Fractura] de Defensa Física.
+func opportunisticStrikeTrigger(name string, tier TalentTier, magnitude int) CombatTrigger {
+	duration := tierScale(tier, 2, 3, 4)
+	return NewCombatTrigger(name, OnPhysicalHit, 100, 99, func(ctx *TriggerContext) string {
+		if ctx.Rival == nil || !ctx.Rival.IsAlive() || !ctx.Rival.HasStatus(StatusDamageOverTime) {
+			return ""
+		}
+		ctx.Rival.AddStatusEffect(NewStatusEffect("Fractura", StatusDebuffPhysicalDefense, ElementNone, magnitude, duration))
+		return fmt.Sprintf("🎯 ¡%s! %s aprovecha el estado alterado de %s y aplica [Fractura] gratis (-%d Defensa Física, %d turnos).",
+			name, ctx.Owner.Name(), ctx.Rival.Name(), magnitude, duration)
+	})
+}
+
+// counterattackTrigger es "Contraataque" (exclusivo Warrior): con probabilidad `chance`,
+// devuelve el daño recibido de un ataque FÍSICO al rival que lo infligió (los mágicos no
+// activan este disparador -- se distingue con TriggerContext.Kind).
+func counterattackTrigger(name string, tier TalentTier, chance int) CombatTrigger {
+	maxUses := tierScale(tier, 3, 4, 6)
+	return NewCombatTrigger(name, OnDamageTaken, chance, maxUses, func(ctx *TriggerContext) string {
+		if ctx.Kind != MoveKindPhysical || ctx.Rival == nil || !ctx.Rival.IsAlive() || ctx.Damage <= 0 {
+			return ""
+		}
+		ctx.Rival.TakeDamage(ctx.Damage)
+		return fmt.Sprintf("🔄 ¡%s! %s devuelve %d de daño a %s.", name, ctx.Owner.Name(), ctx.Damage, ctx.Rival.Name())
+	})
+}
+
+// secondWindTrigger es "Segundo Impulso" (universal): la primera vez que el dueño cae por
+// debajo del 25% de su Vida máxima en el combate, recupera `healPercent`% de esa Vida
+// máxima. MaxUses=1 fijo en los 3 tiers -- "una vez por combate" no escala con el tier, solo
+// la cantidad curada.
+func secondWindTrigger(name string, healPercent int) CombatTrigger {
+	return NewCombatTrigger(name, OnLowHP, 100, 1, func(ctx *TriggerContext) string {
+		owner := ctx.Owner
+		if owner.HP() > owner.MaxHP()/4 {
+			return ""
+		}
+		healAmount := (owner.MaxHP() * healPercent) / 100
+		owner.Heal(healAmount)
+		return fmt.Sprintf("💪 ¡%s! %s recupera %d de Vida al caer por debajo del 25%% de su Vida máxima.", name, owner.Name(), healAmount)
+	})
+}
+
+// harvestTrigger es "Cosecha" (exclusivo Nigromante): recupera `mpAmount` de Maná cada vez
+// que el dueño remata a un enemigo.
+func harvestTrigger(name string, tier TalentTier, mpAmount int) CombatTrigger {
+	maxUses := tierScale(tier, 10, 15, 20)
+	return NewCombatTrigger(name, OnEnemyDefeated, 100, maxUses, func(ctx *TriggerContext) string {
+		ctx.Owner.RestoreMP(mpAmount)
+		return fmt.Sprintf("💀 ¡%s! %s recupera %d de Maná tras derrotar a %s.", name, ctx.Owner.Name(), mpAmount, ctx.Rival.Name())
 	})
 }

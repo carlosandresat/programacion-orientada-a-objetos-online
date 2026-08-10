@@ -44,41 +44,90 @@ const (
 	TalentMagicDefense    TalentKind = "MagicDefense"
 	TalentVitality        TalentKind = "Vitality"
 	TalentManaWell        TalentKind = "ManaWell"
+	TalentSpeed           TalentKind = "Speed"       // Bonus permanente a la Velocidad (Bloque 7)
 	TalentBloodthirst     TalentKind = "Bloodthirst" // Robavida permanente en ataques físicos
 	TalentFleetFooted     TalentKind = "FleetFooted" // Bonus permanente a la probabilidad de huir
+
+	// Talentos-truco (Bloque 7): se apoyan en el motor de disparadores del Bloque 6
+	// (ver models/trigger.go) salvo Llama Persistente y Botín Afortunado, que son campos
+	// pasivos porque no reaccionan a un evento puntual del turno.
+	TalentOpportunistStrike TalentKind = "OpportunistStrike" // Fractura gratis si el objetivo ya tiene un DoT
+	TalentCounterattack     TalentKind = "Counterattack"     // % de devolver daño físico recibido
+	TalentLingeringFlame    TalentKind = "LingeringFlame"    // +turnos de duración a tus efectos de estado
+	TalentSecondWind        TalentKind = "SecondWind"        // Cura % de Vida máx. una vez por combate bajo 25% HP
+	TalentHarvest           TalentKind = "Harvest"           // Recupera Maná al derrotar un enemigo
+	TalentLuckyLoot         TalentKind = "LuckyLoot"         // +% de Oro obtenido en combate
 )
 
 // talentDefinition describe un talento base del pool: su nombre de base, una
-// breve descripción del efecto y su magnitud en cada uno de los 3 tiers.
+// breve descripción del efecto, su magnitud en cada uno de los 3 tiers y a qué
+// clases está restringido (vacío = universal, Bloque 7).
 type talentDefinition struct {
-	kind       TalentKind
-	baseName   string
-	effect     string // texto corto reutilizado en la descripción, ej. "Ataque Físico"
-	magnitudes [3]int // [Base, Plus, ExtraPlus]
-	isPercent  bool   // true para Sed de Sangre / Pies Ligeros (se muestran con %)
+	kind           TalentKind
+	baseName       string
+	effect         string // texto corto reutilizado en la descripción, ej. "Ataque Físico"
+	magnitudes     [3]int // [Base, Plus, ExtraPlus]
+	isPercent      bool   // true para Sed de Sangre / Pies Ligeros (se muestran con %)
+	allowedClasses []string
 }
 
-// talentPool es el catálogo completo de talentos disponibles al subir de nivel.
+// talentPool es el catálogo completo de talentos disponibles al subir de nivel. Desde el
+// Bloque 7 mezcla dos familias: talentos numéricos (suman directo a una estadística) y
+// talentos-truco (se apoyan en el motor de disparadores del Bloque 6, ver models/trigger.go,
+// o en un campo pasivo del Character para los que no reaccionan a un evento puntual).
 var talentPool = []talentDefinition{
-	{TalentPhysicalAttack, "Fuerza Bruta", "Ataque Físico", [3]int{6, 10, 15}, false},
-	{TalentMagicAttack, "Mente Arcana", "Ataque Mágico", [3]int{6, 10, 15}, false},
-	{TalentPhysicalDefense, "Piel de Acero", "Defensa Física", [3]int{5, 9, 14}, false},
-	{TalentMagicDefense, "Barrera Mística", "Defensa Mágica", [3]int{5, 9, 14}, false},
-	{TalentVitality, "Vitalidad", "Vida Máxima", [3]int{25, 45, 70}, false},
-	{TalentManaWell, "Pozo de Maná", "Maná Máximo", [3]int{15, 28, 45}, false},
-	{TalentBloodthirst, "Sed de Sangre", "Robavida en ataques físicos", [3]int{5, 9, 14}, true},
-	{TalentFleetFooted, "Pies Ligeros", "probabilidad de huir", [3]int{8, 15, 25}, true},
+	// --- Numéricos, universales ---
+	{TalentPhysicalAttack, "Fuerza Bruta", "Ataque Físico", [3]int{6, 10, 15}, false, nil},
+	{TalentMagicAttack, "Mente Arcana", "Ataque Mágico", [3]int{6, 10, 15}, false, nil},
+	{TalentPhysicalDefense, "Piel de Acero", "Defensa Física", [3]int{5, 9, 14}, false, nil},
+	{TalentMagicDefense, "Barrera Mística", "Defensa Mágica", [3]int{5, 9, 14}, false, nil},
+	{TalentVitality, "Vitalidad", "Vida Máxima", [3]int{25, 45, 70}, false, nil},
+	{TalentManaWell, "Pozo de Maná", "Maná Máximo", [3]int{15, 28, 45}, false, nil},
+	{TalentSpeed, "Paso Veloz", "Velocidad", [3]int{3, 5, 8}, false, nil},
+	{TalentBloodthirst, "Sed de Sangre", "Robavida en ataques físicos", [3]int{5, 9, 14}, true, nil},
+	{TalentFleetFooted, "Pies Ligeros", "probabilidad de huir", [3]int{8, 15, 25}, true, nil},
+
+	// --- Trucos, universales ---
+	{TalentSecondWind, "Segundo Impulso", "de Vida recuperada al caer bajo el 25% de HP (una vez por combate)", [3]int{20, 30, 45}, true, nil},
+	{TalentLuckyLoot, "Botín Afortunado", "de Oro obtenido en combate", [3]int{25, 40, 60}, true, nil},
+
+	// --- Trucos, restringidos por clase ---
+	{TalentOpportunistStrike, "Golpe Oportunista", "Defensa Física infligida como [Fractura] gratis a enemigos con un DoT activo", [3]int{6, 10, 15}, false, []string{"Rogue"}},
+	{TalentCounterattack, "Contraataque", "probabilidad de devolver el daño físico recibido", [3]int{30, 45, 60}, true, []string{"Warrior"}},
+	{TalentLingeringFlame, "Llama Persistente", "turno(s) extra de duración a tus efectos de estado", [3]int{1, 2, 3}, false, []string{"Mago Negro"}},
+	{TalentHarvest, "Cosecha", "de Maná recuperado al derrotar a un enemigo", [3]int{8, 14, 22}, false, []string{"Nigromante"}},
+}
+
+// allowsClass indica si class puede recibir este talento: un talentDefinition sin
+// allowedClasses es universal; si lo tiene, class debe figurar en la lista (Bloque 7).
+func (d talentDefinition) allowsClass(class string) bool {
+	if len(d.allowedClasses) == 0 {
+		return true
+	}
+	for _, allowed := range d.allowedClasses {
+		if allowed == class {
+			return true
+		}
+	}
+	return false
+}
+
+// tierScale resuelve un valor propio de un talento-truco (ej. duración, usos por combate)
+// según el tier, sin pasar por talentDefinition.magnitudes -- útil cuando el disparador
+// necesita más de un número y solo uno de ellos es el "Magnitude" mostrado en el menú.
+func tierScale(tier TalentTier, base, plus, extraPlus int) int {
+	switch tier {
+	case TierPlus:
+		return plus
+	case TierExtraPlus:
+		return extraPlus
+	default:
+		return base
+	}
 }
 
 func (d talentDefinition) magnitudeFor(tier TalentTier) int {
-	switch tier {
-	case TierPlus:
-		return d.magnitudes[1]
-	case TierExtraPlus:
-		return d.magnitudes[2]
-	default:
-		return d.magnitudes[0]
-	}
+	return tierScale(tier, d.magnitudes[0], d.magnitudes[1], d.magnitudes[2])
 }
 
 func (d talentDefinition) describe(tier TalentTier) string {
@@ -125,18 +174,31 @@ func forcedTierForLevel(level int) (TalentTier, bool) {
 	return TierBase, false
 }
 
-// RollTalentOptions genera las 3 opciones de talento ofrecidas al subir a `level`.
-// Es una función pura (sin I/O) para que game/talents.go solo se encargue de
-// mostrar el menú y leer la elección del jugador.
-func RollTalentOptions(level int) []TalentOption {
+// RollTalentOptions genera las 3 opciones de talento ofrecidas al subir a `level`, ya
+// filtradas por la clase del personaje (Bloque 7): un talento con allowedClasses no vacío
+// solo puede aparecer para las clases listadas. Es una función pura (sin I/O) para que
+// game/talents.go solo se encargue de mostrar el menú y leer la elección del jugador.
+func RollTalentOptions(level int, class string) []TalentOption {
 	forcedTier, forced := forcedTierForLevel(level)
 
-	// Elegir 3 talentos base distintos del pool (Semana 3: slices + índices aleatorios)
-	indices := rand.Perm(len(talentPool))[:3]
+	eligible := make([]int, 0, len(talentPool))
+	for idx, def := range talentPool {
+		if def.allowsClass(class) {
+			eligible = append(eligible, idx)
+		}
+	}
 
-	options := make([]TalentOption, 0, 3)
-	for _, idx := range indices {
-		def := talentPool[idx]
+	// Elegir hasta 3 talentos base distintos del pool elegible (Semana 3: slices + índices
+	// aleatorios). El pool universal ya garantiza al menos 3 opciones para cualquier clase.
+	count := 3
+	if count > len(eligible) {
+		count = len(eligible)
+	}
+	picks := rand.Perm(len(eligible))[:count]
+
+	options := make([]TalentOption, 0, count)
+	for _, pick := range picks {
+		def := talentPool[eligible[pick]]
 
 		tier := forcedTier
 		if !forced {
