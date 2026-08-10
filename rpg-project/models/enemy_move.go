@@ -12,6 +12,8 @@ const (
 	MoveKindMagic    = "Magic"    // Ataque mágico elemental
 	MoveKindBuff     = "Buff"     // El enemigo se aplica un efecto a sí mismo
 	MoveKindDebuff   = "Debuff"   // El enemigo aplica un efecto al jugador (incluye DoT y Aturdimiento)
+	MoveKindHeal     = "Heal"     // El enemigo cura al aliado con menos Vida de la oleada, incluido él mismo (Bloque 8)
+	MoveKindSummon   = "Summon"   // El enemigo invoca un aliado adicional a la oleada (Bloque 8)
 )
 
 // EnemyMove representa una acción disponible en el "moveset" de un enemigo.
@@ -37,6 +39,18 @@ func NewEffectMove(name, kind, statusKind, element string, magnitude, duration, 
 		name: name, kind: kind, statusKind: statusKind, element: element,
 		power: magnitude, duration: duration, weight: weight,
 	}
+}
+
+// NewHealMove construye un movimiento de Curar (Bloque 8): restaura `power` puntos de
+// Vida al aliado de la oleada con menor porcentaje de Vida (puede ser el propio enemigo).
+func NewHealMove(name string, power, weight int) EnemyMove {
+	return EnemyMove{name: name, kind: MoveKindHeal, power: power, weight: weight}
+}
+
+// NewSummonMove construye un movimiento de Invocar (Bloque 8): trae un aliado adicional
+// a la oleada (ver models.SummonEsbirro y game.enemyTurn).
+func NewSummonMove(name string, weight int) EnemyMove {
+	return EnemyMove{name: name, kind: MoveKindSummon, weight: weight}
 }
 
 func (m EnemyMove) Name() string       { return m.name }

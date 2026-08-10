@@ -23,6 +23,10 @@ func (a initiativeActor) combatant() models.Combatant {
 	return a.enemy
 }
 
+// maxEncounterSize limita cuántos enemigos puede haber a la vez en una oleada, para que
+// un enemigo con el movimiento de Invocar (Bloque 8) no la haga crecer sin límite.
+const maxEncounterSize = 5
+
 // StartCombat ejecuta el combate por turnos entre el party y uno o varios enemigos
 // (oleada, o un único jefe). Ya no existe "turno del jugador → turno de los enemigos":
 // al inicio de cada ronda se arma una cola de iniciativa con todos los combatientes vivos
@@ -91,7 +95,9 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 			} else {
 				target := selectEnemyTarget(party)
 				if target != nil {
-					enemyTurn(actor.enemy, target, turn)
+					if summoned := enemyTurn(actor.enemy, target, enemies, turn); summoned != nil {
+						enemies = append(enemies, summoned)
+					}
 				}
 			}
 
@@ -327,6 +333,16 @@ func reportVictory(party *models.Party, enemies []*models.Enemy) {
 		fmt.Printf(" - %s: +%d Oro | +%d XP\n", e.Name(), e.GoldReward(), e.XPReward())
 		totalGold += e.GoldReward()
 		totalXP += e.XPReward()
+	}
+
+	// Botín (Bloque 8): cada enemigo derrotado tira su propia tabla de objetos,
+	// independiente del Oro y la XP ya sumados arriba. Los jefes sueltan sus grimorios
+	// aquí mismo (ver models.BossRoster).
+	for _, e := range enemies {
+		for _, item := range e.RollLoot() {
+			party.AddToBag(item)
+			fmt.Printf(" 🎁 ¡%s dejó caer [%s]! Se añadió a la mochila del party.\n", e.Name(), item.Name())
+		}
 	}
 
 	members := party.Members()
@@ -922,14 +938,18 @@ func executeSwapArmor(attacker *models.Character, party *models.Party) bool {
 }
 
 // enemyTurn ejecuta el turno de IA de un enemigo: elige uno de sus movimientos (ataque
-// físico, ataque mágico elemental, auto-buff o debuff al objetivo) según su peso relativo.
-// A diferencia del resto del motor de combate, aquí se usa *models.Enemy concreto en vez
-// de models.Combatant: elegir un movimiento es una capacidad específica de la IA enemiga
-// que no tiene sentido pedirle a un aliado (ellos eligen su acción desde el menú). El resto
-// de funciones polimórficas (ApplyDamage, PrintCombatStatus) siguen operando sobre Combatant.
-func enemyTurn(attacker *models.Enemy, defender models.Combatant, turn int) {
+// físico, ataque mágico elemental, auto-buff, debuff al objetivo, curar a un aliado o
+// invocar refuerzos) según su peso relativo. A diferencia del resto del motor de combate,
+// aquí se usa *models.Enemy concreto en vez de models.Combatant: elegir un movimiento es
+// una capacidad específica de la IA enemiga que no tiene sentido pedirle a un aliado
+// (ellos eligen su acción desde el menú). El resto de funciones polimórficas
+// (ApplyDamage, PrintCombatStatus) siguen operando sobre Combatant. allies es la oleada
+// enemiga completa (Bloque 8): la necesitan Curar e Invocar, que actúan sobre el propio
+// bando en vez de atacar al party. Retorna el enemigo invocado si el movimiento elegido
+// fue de Invocación (nil en cualquier otro caso), para que StartCombat lo sume a la oleada.
+func enemyTurn(attacker *models.Enemy, defender models.Combatant, allies []*models.Enemy, turn int) *models.Enemy {
 	move := attacker.ChooseMove()
-	fmt.Printf("\n👾 %s usa [%s] contra %s...\n", attacker.Name(), move.Name(), defender.Name())
+	fmt.Printf("\n👾 %s se prepara para usar [%s]...\n", attacker.Name(), move.Name())
 
 	switch move.Kind() {
 	case models.MoveKindPhysical:
@@ -958,5 +978,48 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant, turn int) {
 	case models.MoveKindDebuff:
 		defender.AddStatusEffect(models.NewStatusEffect(move.Name(), move.StatusKind(), move.Element(), move.Power(), move.Duration()))
 		fmt.Printf("☠️ ¡%s aflige a %s con [%s]!\n", attacker.Name(), defender.Name(), move.Name())
+
+	case models.MoveKindHeal:
+		target := lowestHPAliveEnemy(allies)
+		if target == nil {
+			break
+		}
+		target.Heal(move.Power())
+		fmt.Printf("💚 ¡%s cura a %s con [%s] por %d puntos de Vida!\n", attacker.Name(), target.Name(), move.Name(), move.Power())
+
+	case models.MoveKindSummon:
+		if len(aliveEnemies(allies)) >= maxEncounterSize {
+			fmt.Printf("🚫 ¡%s intenta usar [%s], pero ya no hay espacio para más refuerzos!\n", attacker.Name(), move.Name())
+			break
+		}
+		summoned := models.SummonEsbirro()
+		fmt.Printf("💀 ¡%s invoca a %s para reforzar sus filas!\n", attacker.Name(), summoned.Name())
+		return summoned
 	}
+
+	return nil
+}
+
+// lowestHPAliveEnemy busca, entre los aliados vivos de un enemigo, a quien tenga menor
+// porcentaje de Vida — el objetivo natural de un movimiento de Curar (Bloque 8). Puede
+// devolver al propio invocador si es quien más lo necesita.
+func lowestHPAliveEnemy(allies []*models.Enemy) *models.Enemy {
+	alive := aliveEnemies(allies)
+	if len(alive) == 0 {
+		return nil
+	}
+	lowest := alive[0]
+	for _, e := range alive[1:] {
+		if hpPercent(e) < hpPercent(lowest) {
+			lowest = e
+		}
+	}
+	return lowest
+}
+
+func hpPercent(e *models.Enemy) int {
+	if e.MaxHP() == 0 {
+		return 0
+	}
+	return (e.HP() * 100) / e.MaxHP()
 }
