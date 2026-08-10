@@ -23,14 +23,20 @@ var SpellBook = map[string][]LevelSpell{
 	"Warrior": {
 		{Level: 4, Spell: NewEffectSpell("Grito Intimidante", ElementNone, SpellDebuff, StatusDebuffPhysicalDefense, 8, 6, 3)},
 		{Level: 8, Spell: NewEffectSpell("Furia Berserker", ElementNone, SpellBuff, StatusBuffPhysicalAttack, 12, 16, 4)},
+		// Riesgo/recompensa (Bloque 5): daño físico x2 a costa de 15% de la Vida máxima propia.
+		{Level: 10, Spell: NewRiskyPhysicalSpell("Filo Sangriento", ElementNone, 10, 20, 15)},
 	},
 	"Rogue": {
 		{Level: 4, Spell: NewEffectSpell("Veneno de Sombra", ElementDark, SpellDoT, StatusDamageOverTime, 10, 12, 3)},
 		{Level: 8, Spell: NewSpell("Emboscada Letal", ElementDark, SpellDamage, 14, 55)},
+		// Riesgo/recompensa (Bloque 5): apuesta 50/50 entre daño físico triple o fallo total.
+		{Level: 10, Spell: NewGambleSpell("Todo o Nada", ElementNone, 12, 25)},
 	},
 	"Paladín": {
 		{Level: 4, Spell: NewEffectSpell("Bendición Mayor", ElementLight, SpellBuff, StatusBuffPhysicalDefense, 12, 10, 4)},
 		{Level: 8, Spell: NewSpell("Resplandor Divino", ElementLight, SpellHeal, 22, 40)},
+		// Área (Bloque 5): golpea a toda la oleada de enemigos a ~60% de potencia.
+		{Level: 8, Spell: NewSpell("Juicio Colectivo", ElementLight, SpellDamage, 18, 30).WithAreaEffect()},
 	},
 	"Mago Blanco": {
 		{Level: 4, Spell: NewEffectSpell("Escudo Sagrado", ElementLight, SpellBuff, StatusBuffMagicDefense, 14, 10, 4)},
@@ -40,10 +46,20 @@ var SpellBook = map[string][]LevelSpell{
 		{Level: 4, Spell: NewSpell("Corriente Oceánica", ElementWater, SpellDamage, 10, 32)},
 		{Level: 6, Spell: NewSpell("Bola de Fuego", ElementFire, SpellDamage, 8, 35)},
 		{Level: 10, Spell: NewSpell("Infierno", ElementFire, SpellDamage, 16, 60)},
+		// Riesgo/recompensa (Bloque 5): daño mágico enorme, pero anula la Def. Mágica
+		// propia durante 2 turnos -- el "de cristal" queda aún más expuesto.
+		{Level: 12, Spell: NewRiskyMagicSpell("Canalización Arcana", ElementFire, 20, 70, 2)},
+		// Área (Bloque 5): golpea a toda la oleada de enemigos a ~60% de potencia.
+		{Level: 8, Spell: NewSpell("Lluvia de Meteoros", ElementFire, SpellDamage, 18, 34).WithAreaEffect()},
 	},
 	"Nigromante": {
 		{Level: 4, Spell: NewEffectSpell("Plaga Corrosiva", ElementDark, SpellDoT, StatusDamageOverTime, 11, 14, 3)},
 		{Level: 8, Spell: NewDrainSpell("Absorción Vital", ElementDark, 16, 45, 60)},
+		// Riesgo/recompensa (Bloque 5): convierte Vida en Maná a razón 2:1, sin gastar
+		// Maná propio -- el costo real es la Vida, la estadística más baja del Nigromante.
+		{Level: 10, Spell: NewHPToMPSpell("Pacto Oscuro", 30)},
+		// Área (Bloque 5): DoT que golpea a toda la oleada de enemigos a ~60% de potencia.
+		{Level: 6, Spell: NewEffectSpell("Plaga Extendida", ElementDark, SpellDoT, StatusDamageOverTime, 14, 10, 3).WithAreaEffect()},
 	},
 	"Cazador": {
 		{Level: 4, Spell: NewEffectSpell("Trampa de Raíces", ElementEarth, SpellDebuff, StatusDebuffPhysicalDefense, 9, 8, 3)},
