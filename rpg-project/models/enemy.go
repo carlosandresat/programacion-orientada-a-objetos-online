@@ -24,8 +24,13 @@ type Enemy struct {
 	statusEffects []StatusEffect // Efectos de estado activos (Ampliación Pre-Semana 7)
 	moves         []EnemyMove    // Poderes especiales y ataques disponibles (Ampliación Pre-Semana 7)
 
-	isBoss  bool // true para encuentros de jefe (ver boss.go)
-	enraged bool // true una vez activada la fase de furia (jefes, HP <= 50%)
+	isBoss bool // true para encuentros de jefe (ver boss.go)
+
+	// phases y phasesTriggered implementan a los jefes multifase (Bloque 9): la lista de
+	// cambios de comportamiento por umbral de HP, y qué índices de esa lista ya se
+	// dispararon en este combate. Ver models/boss_phase.go.
+	phases          []BossPhase
+	phasesTriggered []bool
 
 	isElite bool // true si esta instancia salió como variante Élite (Bloque 8)
 
@@ -77,7 +82,6 @@ func (e *Enemy) GoldReward() int { return e.goldReward }
 func (e *Enemy) XPReward() int   { return e.xpReward }
 func (e *Enemy) IsAlive() bool   { return e.hp > 0 }
 func (e *Enemy) IsBoss() bool    { return e.isBoss }
-func (e *Enemy) IsEnraged() bool { return e.enraged }
 func (e *Enemy) IsElite() bool   { return e.isElite }
 
 // PhysicalAttack devuelve el Ataque Físico base más el modificador de los efectos de estado activos

@@ -26,6 +26,10 @@ func ChallengeBoss(party *models.Party) bool {
 		}
 		fmt.Printf(" [%d] %s [%s] — Nivel recomendado: %d — %s%s\n",
 			idx+1, entry.Name, entry.Element, entry.RecommendedLevel, entry.Profile, warning)
+		// Pista de composición recomendada (Bloque 9): varios jefes están diseñados para
+		// que ciertas composiciones de party no puedan ganar, así que esto es información
+		// necesaria, no solo un consejo.
+		fmt.Printf("      🧭 %s\n", entry.RecommendedComposition)
 	}
 	fmt.Println(" [0] Volver al menú principal")
 	fmt.Println("---------------------------------------------")

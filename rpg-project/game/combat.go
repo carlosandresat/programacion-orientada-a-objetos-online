@@ -273,12 +273,15 @@ func selectEnemyTarget(party *models.Party) *models.Character {
 	return alive[len(alive)-1] // fallback de seguridad, no debería alcanzarse
 }
 
-// checkBossEnrage activa la fase de furia de un jefe la primera vez que su HP cae
-// al 50% o menos.
-func checkBossEnrage(enemy *models.Enemy) {
-	if enemy.IsBoss() && enemy.IsAlive() && !enemy.IsEnraged() && enemy.HP() <= enemy.MaxHP()/2 {
-		enemy.Enrage()
-		fmt.Printf("\n🔥🔥 ¡%s entra en FURIA! Su ataque aumenta drásticamente. 🔥🔥\n", enemy.Name())
+// checkBossPhase revisa si el jefe cruzó el umbral de HP de alguna de sus fases (Bloque 9,
+// ver models.Enemy.AdvancePhase) y anuncia cada una que se dispare. Se llama en los mismos
+// puntos donde antes vivía la vieja checkBossEnrage de umbral único.
+func checkBossPhase(enemy *models.Enemy) {
+	if !enemy.IsBoss() || !enemy.IsAlive() {
+		return
+	}
+	for _, msg := range enemy.AdvancePhase() {
+		fmt.Printf("\n%s\n", msg)
 	}
 }
 
@@ -291,7 +294,7 @@ func printTriggerMessages(messages []string) {
 }
 
 // fireEnemyDefeatedTriggers dispara OnEnemyDefeated sobre el aliado que acaba de rematar a
-// target, si en efecto ya no tiene Vida. Se llama justo después de cada checkBossEnrage
+// target, si en efecto ya no tiene Vida. Se llama justo después de cada checkBossPhase
 // (Bloque 6), en los mismos puntos donde el motor ya sabe si el golpe fue letal.
 func fireEnemyDefeatedTriggers(attacker *models.Character, target *models.Enemy, turn int) {
 	if target.IsAlive() {
@@ -503,7 +506,7 @@ func executePhysicalAttack(attacker *models.Character, enemies []*models.Enemy, 
 		}
 	}
 
-	checkBossEnrage(target)
+	checkBossPhase(target)
 	fireEnemyDefeatedTriggers(attacker, target, turn)
 
 	return true
@@ -586,7 +589,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 			if elemMsg != "" {
 				fmt.Println("  ", elemMsg)
 			}
-			checkBossEnrage(target)
+			checkBossPhase(target)
 			fireEnemyDefeatedTriggers(attacker, target, turn)
 		}
 
@@ -610,7 +613,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 				attacker.Heal(healAmount)
 				fmt.Printf("   🩸 ¡%s absorbe %d puntos de Vida del golpe!\n", attacker.Name(), healAmount)
 			}
-			checkBossEnrage(target)
+			checkBossPhase(target)
 			fireEnemyDefeatedTriggers(attacker, target, turn)
 		}
 
@@ -675,7 +678,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 		attacker.TakeDamage(selfDamage)
 		fmt.Printf("🩸 ¡El filo cobra su precio! %s se autoinflige %d de daño (%d%% de su Vida máxima).\n", attacker.Name(), selfDamage, selectedSpell.SelfHPPercent())
 
-		checkBossEnrage(target)
+		checkBossPhase(target)
 		fireEnemyDefeatedTriggers(attacker, target, turn)
 
 	case models.SpellRiskyMagic:
@@ -699,7 +702,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 		attacker.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name()+" (Sobrecarga)", models.StatusDebuffMagicDefense, models.ElementNone, 9999, selectedSpell.Duration()))
 		fmt.Printf("⚠️ ¡El poder desatado deja a %s sin Defensa Mágica durante %d turnos!\n", attacker.Name(), selectedSpell.Duration())
 
-		checkBossEnrage(target)
+		checkBossPhase(target)
 		fireEnemyDefeatedTriggers(attacker, target, turn)
 
 	case models.SpellHPToMP:
@@ -727,7 +730,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 			if elemMsg != "" {
 				fmt.Println("  ", elemMsg)
 			}
-			checkBossEnrage(target)
+			checkBossPhase(target)
 			fireEnemyDefeatedTriggers(attacker, target, turn)
 		} else {
 			fmt.Printf("🎲 ¡%s apuesta todo con %s... y FALLA POR COMPLETO! No ocurre nada.\n", attacker.Name(), selectedSpell.Name())
