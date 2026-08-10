@@ -30,6 +30,8 @@ type Character struct {
 
 	statusEffects []StatusEffect // Efectos de estado activos (Ampliación Pre-Semana 7)
 
+	triggers []CombatTrigger // Disparadores de combate (Bloque 6, ver models/trigger.go)
+
 	pendingTalentPoints int // Talentos pendientes por elegir (Ampliación Pre-Semana 7)
 
 	bloodthirstPercent int // Robavida permanente en ataques físicos, talento "Sed de Sangre" (%)
@@ -79,6 +81,15 @@ func NewCharacter(name, class string) *Character {
 	for _, spell := range def.BuildSpells() {
 		c.LearnSpell(spell)
 	}
+
+	// Disparadores de ejemplo del motor de combate (Bloque 6): demuestran que el sistema
+	// funciona de punta a punta con un evento de inicio de turno, uno de daño recibido y
+	// uno de enemigo derrotado. Se otorgan a todo personaje mientras no existe un pool real
+	// por talento -- el Bloque 7 los reemplaza concediendo disparadores concretos según los
+	// talentos-truco elegidos.
+	c.AddTrigger(exampleTurnStartTrigger())
+	c.AddTrigger(exampleDamageTakenTrigger())
+	c.AddTrigger(exampleEnemyDefeatedTrigger())
 
 	// Cada clase trae su propio kit de hechizos vía def.BuildSpells; solo Mago Blanco y
 	// Paladín arrancan con curación mágica real (Bloque 2). El oro y las pociones
@@ -268,6 +279,43 @@ func (c *Character) TickStatusEffects() []string {
 
 func (c *Character) HasStatus(kind string) bool {
 	return hasStatusKind(c.statusEffects, kind)
+}
+
+// Disparadores de Combate (Bloque 6) — ver models/trigger.go
+
+// AddTrigger agrega un disparador de combate al personaje.
+func (c *Character) AddTrigger(t CombatTrigger) {
+	c.triggers = append(c.triggers, t)
+}
+
+func (c *Character) Triggers() []CombatTrigger {
+	return c.triggers
+}
+
+// ResetTriggerUses reinicia el contador de usos de todos los disparadores del personaje.
+// Se llama al empezar cada combate (ver game.StartCombat) para que los límites de uso sean
+// "por combate" y no se agoten permanentemente en la primera pelea de la partida.
+func (c *Character) ResetTriggerUses() {
+	for i := range c.triggers {
+		c.triggers[i].resetUses()
+	}
+}
+
+// FireTriggers recorre los disparadores registrados para el evento dado, tira la
+// probabilidad y el límite de usos de cada uno, y acumula los mensajes de los que sí
+// ocurrieron. Un disparador con probabilidad fallida, sin usos restantes, o cuyo Effect
+// decide que no aplica (mensaje vacío) simplemente no aporta nada a la lista.
+func (c *Character) FireTriggers(event TriggerEvent, ctx *TriggerContext) []string {
+	messages := make([]string, 0)
+	for i := range c.triggers {
+		if c.triggers[i].Event != event {
+			continue
+		}
+		if msg := c.triggers[i].tryFire(ctx); msg != "" {
+			messages = append(messages, msg)
+		}
+	}
+	return messages
 }
 
 // Progresión de Talentos (Ampliación Pre-Semana 7)

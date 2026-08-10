@@ -46,6 +46,12 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 	printEnemyGroup(enemies)
 	fmt.Println("-------------------------------------------------------")
 
+	// Los límites de uso de los disparadores de combate son "por combate" (Bloque 6):
+	// se reinician aquí para que no se agoten permanentemente tras la primera pelea.
+	for _, m := range party.Members() {
+		m.ResetTriggerUses()
+	}
+
 	turn := 1
 
 	for !party.IsWiped() && anyAlive(enemies) {
@@ -77,7 +83,7 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 			}
 
 			if actor.ally != nil {
-				fled := runAllyTurn(actor.ally, party, enemies)
+				fled := runAllyTurn(actor.ally, party, enemies, turn)
 				if fled {
 					fmt.Println("\n🏃💨 ¡El party logra huir del combate!")
 					return false
@@ -85,7 +91,7 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 			} else {
 				target := selectEnemyTarget(party)
 				if target != nil {
-					enemyTurn(actor.enemy, target)
+					enemyTurn(actor.enemy, target, turn)
 				}
 			}
 
@@ -270,6 +276,40 @@ func checkBossEnrage(enemy *models.Enemy) {
 	}
 }
 
+// printTriggerMessages imprime, con la misma sangría que el resto del log de combate, los
+// mensajes devueltos por Character.FireTriggers (Bloque 6).
+func printTriggerMessages(messages []string) {
+	for _, msg := range messages {
+		fmt.Println(" ", msg)
+	}
+}
+
+// fireEnemyDefeatedTriggers dispara OnEnemyDefeated sobre el aliado que acaba de rematar a
+// target, si en efecto ya no tiene Vida. Se llama justo después de cada checkBossEnrage
+// (Bloque 6), en los mismos puntos donde el motor ya sabe si el golpe fue letal.
+func fireEnemyDefeatedTriggers(attacker *models.Character, target *models.Enemy, turn int) {
+	if target.IsAlive() {
+		return
+	}
+	printTriggerMessages(attacker.FireTriggers(models.OnEnemyDefeated, &models.TriggerContext{Owner: attacker, Rival: target, Turn: turn}))
+}
+
+// fireDamageTakenTriggers dispara OnDamageTaken y, si el aliado sigue con vida, también
+// OnLowHP sobre quien acaba de recibir daño de un enemigo. Los disparadores viven solo en
+// Character (Bloque 6): los enemigos aún no tienen su propio kit, así que si el defensor no
+// es un aliado del party simplemente no hay nada que disparar.
+func fireDamageTakenTriggers(defender models.Combatant, rival models.Combatant, damage int, turn int) {
+	ally, ok := defender.(*models.Character)
+	if !ok {
+		return
+	}
+	ctx := &models.TriggerContext{Owner: ally, Rival: rival, Damage: damage, Turn: turn}
+	printTriggerMessages(ally.FireTriggers(models.OnDamageTaken, ctx))
+	if ally.IsAlive() {
+		printTriggerMessages(ally.FireTriggers(models.OnLowHP, ctx))
+	}
+}
+
 // reportVictory reparte el oro y la XP de todos los enemigos derrotados en la oleada
 // entre el party. El oro va completo al fondo común; la XP se reparte en partes iguales
 // entre los miembros y luego se multiplica por el bono de party pequeño (Decisiones de
@@ -328,7 +368,9 @@ func reportVictory(party *models.Party, enemies []*models.Enemy) {
 // elección. Si el jugador cancela un submenú, se vuelve a mostrar el menú principal del
 // mismo personaje — el turno no avanza hasta que se ejecute una acción real. Retorna true
 // si el party logró huir (lo que termina el combate para todos de inmediato).
-func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.Enemy) bool {
+func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.Enemy, turn int) bool {
+	printTriggerMessages(ally.FireTriggers(models.OnTurnStart, &models.TriggerContext{Owner: ally, Turn: turn}))
+
 	for {
 		fmt.Printf("\n👤 --- Turno de %s (%s, Nivel %d) ---\n", ally.Name(), ally.Class(), ally.Level())
 		models.PrintCombatStatus(ally)
@@ -354,9 +396,9 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 		var executed bool
 		switch choice {
 		case 1:
-			executed = executePhysicalAttack(ally, enemies)
+			executed = executePhysicalAttack(ally, enemies, turn)
 		case 2:
-			executed = executeSpellAttack(ally, enemies)
+			executed = executeSpellAttack(ally, enemies, turn)
 		case 3:
 			executed = executeUseItem(party)
 		case 4:
@@ -388,7 +430,7 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 }
 
 // executePhysicalAttack ejecuta el ataque físico de un aliado usando ApplyDamage polimórfico
-func executePhysicalAttack(attacker *models.Character, enemies []*models.Enemy) bool {
+func executePhysicalAttack(attacker *models.Character, enemies []*models.Enemy, turn int) bool {
 	target := selectTarget(enemies)
 	if target == nil {
 		return false
@@ -413,6 +455,8 @@ func executePhysicalAttack(attacker *models.Character, enemies []*models.Enemy) 
 		fmt.Println("  ", elemMsg)
 	}
 
+	printTriggerMessages(attacker.FireTriggers(models.OnPhysicalHit, &models.TriggerContext{Owner: attacker, Rival: target, Damage: finalDamage, Turn: turn}))
+
 	// Efectos Especiales del Arma
 	if weapon != nil && weapon.HasEffect() {
 		applyWeaponEffect(attacker, target, weapon, finalDamage)
@@ -429,6 +473,7 @@ func executePhysicalAttack(attacker *models.Character, enemies []*models.Enemy) 
 	}
 
 	checkBossEnrage(target)
+	fireEnemyDefeatedTriggers(attacker, target, turn)
 
 	return true
 }
@@ -460,7 +505,7 @@ func applyWeaponEffect(attacker *models.Character, enemy *models.Enemy, weapon *
 }
 
 // executeSpellAttack permite seleccionar y lanzar un hechizo
-func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy) bool {
+func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, turn int) bool {
 	spells := attacker.Spells()
 	if len(spells) == 0 {
 		fmt.Println("🚫 No conoces ningún hechizo.")
@@ -511,6 +556,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy) boo
 				fmt.Println("  ", elemMsg)
 			}
 			checkBossEnrage(target)
+			fireEnemyDefeatedTriggers(attacker, target, turn)
 		}
 
 	case models.SpellDrain:
@@ -534,6 +580,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy) boo
 				fmt.Printf("   🩸 ¡%s absorbe %d puntos de Vida del golpe!\n", attacker.Name(), healAmount)
 			}
 			checkBossEnrage(target)
+			fireEnemyDefeatedTriggers(attacker, target, turn)
 		}
 
 	case models.SpellHeal:
@@ -593,6 +640,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy) boo
 		fmt.Printf("🩸 ¡El filo cobra su precio! %s se autoinflige %d de daño (%d%% de su Vida máxima).\n", attacker.Name(), selfDamage, selectedSpell.SelfHPPercent())
 
 		checkBossEnrage(target)
+		fireEnemyDefeatedTriggers(attacker, target, turn)
 
 	case models.SpellRiskyMagic:
 		target := selectTarget(enemies)
@@ -616,6 +664,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy) boo
 		fmt.Printf("⚠️ ¡El poder desatado deja a %s sin Defensa Mágica durante %d turnos!\n", attacker.Name(), selectedSpell.Duration())
 
 		checkBossEnrage(target)
+		fireEnemyDefeatedTriggers(attacker, target, turn)
 
 	case models.SpellHPToMP:
 		hpCost := selectedSpell.HPCost()
@@ -643,10 +692,13 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy) boo
 				fmt.Println("  ", elemMsg)
 			}
 			checkBossEnrage(target)
+			fireEnemyDefeatedTriggers(attacker, target, turn)
 		} else {
 			fmt.Printf("🎲 ¡%s apuesta todo con %s... y FALLA POR COMPLETO! No ocurre nada.\n", attacker.Name(), selectedSpell.Name())
 		}
 	}
+
+	printTriggerMessages(attacker.FireTriggers(models.OnSpellCast, &models.TriggerContext{Owner: attacker, Turn: turn}))
 
 	return true
 }
@@ -855,7 +907,7 @@ func executeSwapArmor(attacker *models.Character, party *models.Party) bool {
 // de models.Combatant: elegir un movimiento es una capacidad específica de la IA enemiga
 // que no tiene sentido pedirle a un aliado (ellos eligen su acción desde el menú). El resto
 // de funciones polimórficas (ApplyDamage, PrintCombatStatus) siguen operando sobre Combatant.
-func enemyTurn(attacker *models.Enemy, defender models.Combatant) {
+func enemyTurn(attacker *models.Enemy, defender models.Combatant, turn int) {
 	move := attacker.ChooseMove()
 	fmt.Printf("\n👾 %s usa [%s] contra %s...\n", attacker.Name(), move.Name(), defender.Name())
 
@@ -868,6 +920,7 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant) {
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
+		fireDamageTakenTriggers(defender, attacker, finalDamage, turn)
 
 	case models.MoveKindMagic:
 		attackPower := attacker.MagicAttack() + move.Power()
@@ -876,6 +929,7 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant) {
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
+		fireDamageTakenTriggers(defender, attacker, finalDamage, turn)
 
 	case models.MoveKindBuff:
 		attacker.AddStatusEffect(models.NewStatusEffect(move.Name(), move.StatusKind(), move.Element(), move.Power(), move.Duration()))
