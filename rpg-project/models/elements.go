@@ -103,6 +103,19 @@ func GetElementalModifier(attackerElement, defenderElement string) float64 {
 	return 1.0
 }
 
+// GetWeaknesses devuelve los elementos atacantes que son SÚPER EFECTIVOS (x2.0) contra el
+// elemento defensor dado. Es la información táctica que revela la habilidad Inspeccionar
+// (Bloque 5): a qué elemento conviene cambiar de hechizo para golpear más fuerte.
+func GetWeaknesses(defenderElement string) []string {
+	weaknesses := make([]string, 0)
+	for _, attackerElement := range Elements {
+		if GetElementalModifier(attackerElement, defenderElement) >= 2.0 {
+			weaknesses = append(weaknesses, attackerElement)
+		}
+	}
+	return weaknesses
+}
+
 // GetElementalMessage devuelve un texto explicativo sobre la efectividad del golpe
 func GetElementalMessage(modifier float64) string {
 	switch {

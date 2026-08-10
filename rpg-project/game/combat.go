@@ -339,6 +339,9 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 		fmt.Println("4. 🗡️  Cambiar Arma Equipada")
 		fmt.Println("5. 🛡️  Cambiar Armadura Equipada")
 		fmt.Println("6. 🏃 Huir del Combate (todo el party)")
+		if ally.CanInspect() {
+			fmt.Println("7. 🔍 Inspeccionar Enemigo (exclusivo de tu clase)")
+		}
 		fmt.Println("-------------------------------------------------------")
 		fmt.Print("¿Qué acción deseas tomar?: ")
 
@@ -370,6 +373,11 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 			}
 			fmt.Println("❌ ¡Intentaste huir pero el enemigo les bloqueó el paso!")
 			executed = true
+		case 7:
+			if ally.CanInspect() {
+				executed = executeInspect(enemies)
+			}
+			// Clase sin acceso a Inspeccionar: opción inválida, no consume el turno.
 		}
 
 		if executed {
@@ -475,54 +483,58 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy) boo
 
 	selectedSpell := spells[choice-1]
 
-	// Validar costo de Maná (Manejo de Errores - Semana 5)
-	err := attacker.SpendMP(selectedSpell.MPCost())
-	if err != nil {
-		fmt.Printf("❌ %s\n", err)
-		return false
+	// Pacto Oscuro (HPToMP) paga con Vida, no con Maná: el resto de hechizos sí validan
+	// y cobran su costo de Maná aquí (Manejo de Errores - Semana 5).
+	if selectedSpell.SpellType() != models.SpellHPToMP {
+		if err := attacker.SpendMP(selectedSpell.MPCost()); err != nil {
+			fmt.Printf("❌ %s\n", err)
+			return false
+		}
 	}
 
 	switch selectedSpell.SpellType() {
 	case models.SpellDamage:
-		target := selectTarget(enemies)
-		if target == nil {
+		targets, multiplier := spellTargets(enemies, selectedSpell)
+		if targets == nil {
 			attacker.RestoreMP(selectedSpell.MPCost()) // se cancela el hechizo, se devuelve el maná
 			return false
 		}
+		for _, target := range targets {
+			attackPower := int(float64(attacker.EffectiveMagicAttack()+selectedSpell.Power()) * multiplier)
 
-		attackPower := attacker.EffectiveMagicAttack() + selectedSpell.Power()
+			// ApplyDamage polimórfico: el hechizo ataca al Combatant enemigo (Semana 6).
+			// Un hechizo siempre es daño Mágico, así que golpea la Defensa Mágica.
+			finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target, models.MoveKindMagic)
 
-		// ApplyDamage polimórfico: el hechizo ataca al Combatant enemigo (Semana 6).
-		// Un hechizo siempre es daño Mágico, así que golpea la Defensa Mágica.
-		finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target, models.MoveKindMagic)
-
-		fmt.Printf("🔮 ¡%s lanza %s! Infliges %d puntos de daño mágico a %s.\n", attacker.Name(), selectedSpell.Name(), finalDamage, target.Name())
-		if elemMsg != "" {
-			fmt.Println("  ", elemMsg)
+			fmt.Printf("🔮 ¡%s lanza %s! Infliges %d puntos de daño mágico a %s.\n", attacker.Name(), selectedSpell.Name(), finalDamage, target.Name())
+			if elemMsg != "" {
+				fmt.Println("  ", elemMsg)
+			}
+			checkBossEnrage(target)
 		}
-		checkBossEnrage(target)
 
 	case models.SpellDrain:
-		target := selectTarget(enemies)
-		if target == nil {
+		targets, multiplier := spellTargets(enemies, selectedSpell)
+		if targets == nil {
 			attacker.RestoreMP(selectedSpell.MPCost())
 			return false
 		}
+		for _, target := range targets {
+			attackPower := int(float64(attacker.EffectiveMagicAttack()+selectedSpell.Power()) * multiplier)
+			finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target, models.MoveKindMagic)
 
-		attackPower := attacker.EffectiveMagicAttack() + selectedSpell.Power()
-		finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target, models.MoveKindMagic)
+			fmt.Printf("🩸 ¡%s lanza %s! Infliges %d puntos de daño mágico a %s.\n", attacker.Name(), selectedSpell.Name(), finalDamage, target.Name())
+			if elemMsg != "" {
+				fmt.Println("  ", elemMsg)
+			}
 
-		fmt.Printf("🩸 ¡%s lanza %s! Infliges %d puntos de daño mágico a %s.\n", attacker.Name(), selectedSpell.Name(), finalDamage, target.Name())
-		if elemMsg != "" {
-			fmt.Println("  ", elemMsg)
+			healAmount := (finalDamage * selectedSpell.DrainPercent()) / 100
+			if healAmount > 0 {
+				attacker.Heal(healAmount)
+				fmt.Printf("   🩸 ¡%s absorbe %d puntos de Vida del golpe!\n", attacker.Name(), healAmount)
+			}
+			checkBossEnrage(target)
 		}
-
-		healAmount := (finalDamage * selectedSpell.DrainPercent()) / 100
-		if healAmount > 0 {
-			attacker.Heal(healAmount)
-			fmt.Printf("   🩸 ¡%s absorbe %d puntos de Vida del golpe!\n", attacker.Name(), healAmount)
-		}
-		checkBossEnrage(target)
 
 	case models.SpellHeal:
 		healAmount := selectedSpell.Power() + attacker.EffectiveMagicAttack()
@@ -534,22 +546,163 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy) boo
 		fmt.Printf("💪 ¡%s lanza %s! Gana un efecto (+%d) durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), selectedSpell.Power(), selectedSpell.Duration())
 
 	case models.SpellDebuff:
-		target := selectTarget(enemies)
-		if target == nil {
+		targets, multiplier := spellTargets(enemies, selectedSpell)
+		if targets == nil {
 			attacker.RestoreMP(selectedSpell.MPCost())
 			return false
 		}
-		target.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), selectedSpell.StatusKind(), selectedSpell.Element(), selectedSpell.Power(), selectedSpell.Duration()))
-		fmt.Printf("☠️ ¡%s lanza %s sobre %s! Sufre un efecto (-%d) durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), target.Name(), selectedSpell.Power(), selectedSpell.Duration())
+		magnitude := int(float64(selectedSpell.Power()) * multiplier)
+		for _, target := range targets {
+			target.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), selectedSpell.StatusKind(), selectedSpell.Element(), magnitude, selectedSpell.Duration()))
+			fmt.Printf("☠️ ¡%s lanza %s sobre %s! Sufre un efecto (-%d) durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), target.Name(), magnitude, selectedSpell.Duration())
+		}
 
 	case models.SpellDoT:
+		targets, multiplier := spellTargets(enemies, selectedSpell)
+		if targets == nil {
+			attacker.RestoreMP(selectedSpell.MPCost())
+			return false
+		}
+		magnitude := int(float64(selectedSpell.Power()) * multiplier)
+		for _, target := range targets {
+			target.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), models.StatusDamageOverTime, selectedSpell.Element(), magnitude, selectedSpell.Duration()))
+			fmt.Printf("🔥 ¡%s lanza %s sobre %s! Sufrirá %d de daño por turno durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), target.Name(), magnitude, selectedSpell.Duration())
+		}
+
+	case models.SpellRiskyPhysical:
 		target := selectTarget(enemies)
 		if target == nil {
 			attacker.RestoreMP(selectedSpell.MPCost())
 			return false
 		}
-		target.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), models.StatusDamageOverTime, selectedSpell.Element(), selectedSpell.Power(), selectedSpell.Duration()))
-		fmt.Printf("🔥 ¡%s lanza %s sobre %s! Sufrirá %d de daño por turno durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), target.Name(), selectedSpell.Power(), selectedSpell.Duration())
+
+		variance := 0.85 + (rand.Float64() * 0.30)
+		attackPower := int(float64(attacker.EffectivePhysicalAttack()+selectedSpell.Power()) * 2 * variance)
+
+		// ApplyDamage con MoveKindPhysical: a diferencia del resto de hechizos, este
+		// golpea con Ataque Físico contra la Defensa Física del objetivo.
+		finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target, models.MoveKindPhysical)
+
+		fmt.Printf("🗡️ ¡%s canaliza %s! Un golpe brutal inflige %d puntos de daño físico a %s.\n", attacker.Name(), selectedSpell.Name(), finalDamage, target.Name())
+		if elemMsg != "" {
+			fmt.Println("  ", elemMsg)
+		}
+
+		selfDamage := (attacker.MaxHP() * selectedSpell.SelfHPPercent()) / 100
+		attacker.TakeDamage(selfDamage)
+		fmt.Printf("🩸 ¡El filo cobra su precio! %s se autoinflige %d de daño (%d%% de su Vida máxima).\n", attacker.Name(), selfDamage, selectedSpell.SelfHPPercent())
+
+		checkBossEnrage(target)
+
+	case models.SpellRiskyMagic:
+		target := selectTarget(enemies)
+		if target == nil {
+			attacker.RestoreMP(selectedSpell.MPCost())
+			return false
+		}
+
+		attackPower := attacker.EffectiveMagicAttack() + selectedSpell.Power()
+		finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target, models.MoveKindMagic)
+
+		fmt.Printf("🌀 ¡%s canaliza %s! Una descarga devastadora inflige %d puntos de daño mágico a %s.\n", attacker.Name(), selectedSpell.Name(), finalDamage, target.Name())
+		if elemMsg != "" {
+			fmt.Println("  ", elemMsg)
+		}
+
+		// La Def. Mágica propia queda en 0 durante selectedSpell.Duration() turnos: la
+		// magnitud es grande a propósito para garantizar el piso de 0 sin importar la
+		// Defensa Mágica actual (EffectiveMagicDefense ya clampa el total a 0 por abajo).
+		attacker.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name()+" (Sobrecarga)", models.StatusDebuffMagicDefense, models.ElementNone, 9999, selectedSpell.Duration()))
+		fmt.Printf("⚠️ ¡El poder desatado deja a %s sin Defensa Mágica durante %d turnos!\n", attacker.Name(), selectedSpell.Duration())
+
+		checkBossEnrage(target)
+
+	case models.SpellHPToMP:
+		hpCost := selectedSpell.HPCost()
+		if attacker.HP() <= hpCost {
+			fmt.Println("❌ No tienes suficiente Vida para pagar el Pacto Oscuro.")
+			return false
+		}
+		attacker.TakeDamage(hpCost)
+		mpGained := hpCost / 2
+		attacker.RestoreMP(mpGained)
+		fmt.Printf("💀 ¡%s invoca %s! Sacrifica %d de Vida y recupera %d de Maná.\n", attacker.Name(), selectedSpell.Name(), hpCost, mpGained)
+
+	case models.SpellGamble:
+		target := selectTarget(enemies)
+		if target == nil {
+			attacker.RestoreMP(selectedSpell.MPCost())
+			return false
+		}
+
+		if rand.Intn(100) < 50 {
+			attackPower := (attacker.EffectivePhysicalAttack() + selectedSpell.Power()) * 3
+			finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target, models.MoveKindPhysical)
+			fmt.Printf("🎲 ¡%s apuesta todo con %s... y ACIERTA! Un golpe triple inflige %d puntos de daño físico a %s.\n", attacker.Name(), selectedSpell.Name(), finalDamage, target.Name())
+			if elemMsg != "" {
+				fmt.Println("  ", elemMsg)
+			}
+			checkBossEnrage(target)
+		} else {
+			fmt.Printf("🎲 ¡%s apuesta todo con %s... y FALLA POR COMPLETO! No ocurre nada.\n", attacker.Name(), selectedSpell.Name())
+		}
+	}
+
+	return true
+}
+
+// spellTargets resuelve a quién golpea un hechizo dirigido a enemigos (Bloque 5): si tiene
+// el flag de Área golpea a todos los enemigos vivos a ~60% de potencia sin preguntar; si
+// no, pide elegir un único objetivo a potencia completa (multiplicador 1.0). Retorna nil
+// si no queda ningún objetivo válido (el llamador debe devolver el Maná gastado).
+func spellTargets(enemies []*models.Enemy, spell models.Spell) ([]*models.Enemy, float64) {
+	if spell.TargetsAll() {
+		targets := aliveEnemies(enemies)
+		if len(targets) == 0 {
+			return nil, 0
+		}
+		return targets, 0.6
+	}
+
+	target := selectTarget(enemies)
+	if target == nil {
+		return nil, 0
+	}
+	return []*models.Enemy{target}, 1.0
+}
+
+// executeInspect es la habilidad exclusiva de Mago Blanco y Paladín (Bloque 5): consume el
+// turno y revela toda la información táctica del enemigo elegido -- elemento, debilidades
+// elementales, moveset completo y estadísticas -- como recompensa a quien estudia el juego,
+// no como castigo a quien no lo hace.
+func executeInspect(enemies []*models.Enemy) bool {
+	target := selectTarget(enemies)
+	if target == nil {
+		return false
+	}
+
+	fmt.Printf("\n🔍 --- INSPECCIÓN: %s ---\n", target.Name())
+	fmt.Printf("Elemento: %s\n", target.Element())
+
+	weaknesses := models.GetWeaknesses(target.Element())
+	if len(weaknesses) > 0 {
+		fmt.Printf("Débil contra: %v\n", weaknesses)
+	} else {
+		fmt.Println("Débil contra: ningún elemento detectado")
+	}
+
+	fmt.Printf("Vida: %d/%d\n", target.HP(), target.MaxHP())
+	fmt.Printf("Ataque Físico: %d | Ataque Mágico: %d\n", target.PhysicalAttack(), target.MagicAttack())
+	fmt.Printf("Defensa Física: %d | Defensa Mágica: %d\n", target.PhysicalDefense(), target.MagicDefense())
+	fmt.Printf("Velocidad: %d\n", target.Speed())
+
+	fmt.Println("Moveset completo:")
+	for _, move := range target.Moves() {
+		fmt.Printf(" - %s (%s)", move.Name(), move.Kind())
+		if move.Element() != models.ElementNone {
+			fmt.Printf(" [%s]", move.Element())
+		}
+		fmt.Printf(" | Peso: %d\n", move.Weight())
 	}
 
 	return true

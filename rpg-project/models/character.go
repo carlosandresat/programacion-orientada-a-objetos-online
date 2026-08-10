@@ -382,6 +382,12 @@ func (c *Character) LearnSpell(spell Spell) {
 	c.spells = append(c.spells, spell)
 }
 
+// CanInspect indica si la clase del personaje tiene acceso a la habilidad Inspeccionar
+// (Bloque 5): exclusiva de Mago Blanco y Paladín, la recompensa a quien estudia el juego.
+func (c *Character) CanInspect() bool {
+	return c.class == "Mago Blanco" || c.class == "Paladín"
+}
+
 // GainXP suma experiencia y gestiona el aumento de nivel (Level Up)
 func (c *Character) GainXP(amount int) bool {
 	c.xp += amount
