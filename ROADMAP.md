@@ -19,7 +19,7 @@
 - [x] **Bloque 8** — Enemigos: bestiario, élites, botín y resistencias
 - [x] **Bloque 9** — Jefes multifase y diseño anti-solo
 - [x] **Bloque 10** — Ítems: catálogo, rareza, accesorios y tácticos
-- [ ] **Bloque 11** — Exploración: bonos persistentes, eventos y zonas
+- [x] **Bloque 11** — Exploración: bonos persistentes, eventos y zonas
 - [ ] **Bloque 12** — Concurrencia (Semana 7)
 - [ ] **Bloque 13** — Calidad de vida y documentación final
 
