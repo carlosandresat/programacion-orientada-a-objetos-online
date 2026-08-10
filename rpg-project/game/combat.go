@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"rpg-project/models"
 	"sort"
+	"sync"
 )
 
 // initiativeActor identifica a un combatiente dentro de la cola de iniciativa de una
@@ -58,6 +59,18 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 		m.ResetTriggerUses()
 	}
 
+	// CONCURRENCIA EJEMPLO (Bloque 12 / Semana 7): patrón productor/consumidor por canal.
+	// StartCombat es el productor -- publica un CombatEvent por cada acción relevante del
+	// turno sin bloquearse en cómo se procesa -- y CombatLogger arranca su propia goroutine
+	// consumidora que los acumula en orden (ver game/combat_log.go). El defer usa una función
+	// literal para que el cierre y el resumen final corran sin importar por cuál de los tres
+	// finales de esta función se salga (huida, victoria o derrota).
+	logger := NewCombatLogger()
+	defer func() {
+		logger.Close()
+		fmt.Printf("🗒️  (Historial de combate: %d eventos registrados)\n", len(logger.History()))
+	}()
+
 	turn := 1
 
 	for !party.IsWiped() && anyAlive(enemies) {
@@ -89,15 +102,16 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 			}
 
 			if actor.ally != nil {
-				fled := runAllyTurn(actor.ally, party, enemies, turn)
+				fled := runAllyTurn(actor.ally, party, enemies, turn, logger)
 				if fled {
+					logger.Log(turn, actor.ally.Name(), "Huye del combate junto al resto del party")
 					fmt.Println("\n🏃💨 ¡El party logra huir del combate!")
 					return false
 				}
 			} else {
 				target := selectEnemyTarget(party)
 				if target != nil {
-					if summoned := enemyTurn(actor.enemy, target, enemies, turn); summoned != nil {
+					if summoned := enemyTurn(actor.enemy, target, enemies, turn, logger); summoned != nil {
 						enemies = append(enemies, summoned)
 					}
 				}
@@ -106,10 +120,12 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 			// Verificar victoria/derrota inmediatamente tras cada acción, antes de que
 			// el resto de la cola de iniciativa siga actuando.
 			if !anyAlive(enemies) {
+				logger.Log(turn, "Sistema", "El party derrota a todos los enemigos")
 				reportVictory(party, enemies)
 				return true
 			}
 			if party.IsWiped() {
+				logger.Log(turn, "Sistema", "Todo el party cae en combate")
 				fmt.Println("\n💀 ¡TODO EL PARTY HA CAÍDO EN COMBATE!")
 				return false
 			}
@@ -367,14 +383,10 @@ func reportVictory(party *models.Party, enemies []*models.Enemy) {
 	}
 
 	// Botín (Bloque 8): cada enemigo derrotado tira su propia tabla de objetos,
-	// independiente del Oro y la XP ya sumados arriba. Los jefes sueltan sus grimorios
-	// aquí mismo (ver models.BossRoster).
-	for _, e := range enemies {
-		for _, item := range e.RollLoot() {
-			party.AddToBag(item)
-			fmt.Printf(" 🎁 ¡%s dejó caer [%s]! Se añadió a la mochila del party.\n", e.Name(), item.Name())
-		}
-	}
+	// independiente del Oro y la XP ya sumados arriba. Los jefes sueltan sus grimorios aquí
+	// mismo (ver models.BossRoster). Resuelto en paralelo por enemigo y protegido con Mutex
+	// (Bloque 12, ver resolveWaveLootParallel más abajo).
+	resolveWaveLootParallel(party, enemies)
 
 	members := party.Members()
 
@@ -426,11 +438,47 @@ func reportVictory(party *models.Party, enemies []*models.Enemy) {
 	}
 }
 
+// resolveWaveLootParallel tira el botín de cada enemigo derrotado de la oleada en su propia
+// goroutine y lo añade a la mochila del party (CONCURRENCIA EJEMPLO, Bloque 12 / Semana 7).
+// Tirar la tabla de botín de un enemigo (Enemy.RollLoot) solo lee su propio estado, así que
+// resolver toda la oleada en paralelo es seguro -- el peligro está al juntar los resultados:
+// party.bag es un slice compartido por todas las goroutines de esta función. sync.WaitGroup
+// espera a que todas terminen antes de que reportVictory continúe; sync.Mutex protege cada
+// llamada a party.AddToBag. Sin el Mutex, dos goroutines podrían hacer append() al mismo
+// tiempo sobre el mismo slice subyacente y corromper la mochila del party -- una condición de
+// carrera real y reproducible, detectable con `go test -race ./...` o compilando el binario
+// con `go build -race`.
+func resolveWaveLootParallel(party *models.Party, enemies []*models.Enemy) {
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+
+	for _, e := range enemies {
+		wg.Add(1)
+		go func(enemy *models.Enemy) {
+			defer wg.Done()
+			items := enemy.RollLoot()
+			if len(items) == 0 {
+				return
+			}
+
+			mu.Lock()
+			defer mu.Unlock()
+			for _, item := range items {
+				party.AddToBag(item)
+				fmt.Printf(" 🎁 ¡%s dejó caer [%s]! Se añadió a la mochila del party.\n", enemy.Name(), item.Name())
+			}
+		}(e)
+	}
+
+	wg.Wait()
+}
+
 // runAllyTurn muestra el menú de acción del personaje al que le toca actuar y ejecuta la
 // elección. Si el jugador cancela un submenú, se vuelve a mostrar el menú principal del
-// mismo personaje — el turno no avanza hasta que se ejecute una acción real. Retorna true
-// si el party logró huir (lo que termina el combate para todos de inmediato).
-func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.Enemy, turn int) bool {
+// mismo personaje — el turno no avanza hasta que se ejecute una acción real. Retorna true si
+// el party logró huir (lo que termina el combate para todos de inmediato). logger recibe un
+// evento por cada acción ejecutada con éxito (Bloque 12, ver game/combat_log.go).
+func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.Enemy, turn int, logger *CombatLogger) bool {
 	printTriggerMessages(ally.FireTriggers(models.OnTurnStart, &models.TriggerContext{Owner: ally, Turn: turn}))
 
 	for {
@@ -449,6 +497,23 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 		fmt.Println("-------------------------------------------------------")
 		fmt.Print("¿Qué acción deseas tomar?: ")
 
+		// RETO OPCIONAL (no implementado, Bloque 12 / Semana 7): temporizador de turno que
+		// fuerce la huida si el jugador no elige a tiempo. Este fmt.Scan no se puede envolver
+		// directo en un select + time.After porque Scan bloquea de forma síncrona; haría
+		// falta moverlo a su propia goroutine que publique la respuesta por un chan int, y
+		// recién ahí elegir con:
+		//
+		//   select {
+		//   case choice := <-inputCh:
+		//       // el jugador respondió a tiempo
+		//   case <-time.After(30 * time.Second):
+		//       // se acabó el tiempo: forzar la huida (mismo camino que el case 6 de abajo)
+		//   }
+		//
+		// El detalle delicado a resolver: si el jugador finalmente escribe algo tarde, esa
+		// entrada de todos modos llega a stdin, y hay que decidir si se descarta o se
+		// reencola -- si no, el siguiente fmt.Scan del turno que sigue leería por error la
+		// respuesta tardía de este.
 		var choice int
 		_, err := fmt.Scan(&choice)
 		if err != nil {
@@ -459,18 +524,33 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 		switch choice {
 		case 1:
 			executed = executePhysicalAttack(ally, enemies, turn)
+			if executed {
+				logger.Log(turn, ally.Name(), "Ataca cuerpo a cuerpo con su arma equipada")
+			}
 		case 2:
 			executed = executeSpellAttack(ally, enemies, turn)
+			if executed {
+				logger.Log(turn, ally.Name(), "Lanza un hechizo")
+			}
 		case 3:
 			used, fled := executeUseItem(party)
 			if fled {
 				return true
 			}
 			executed = used
+			if executed {
+				logger.Log(turn, ally.Name(), "Usa un consumible de la mochila del party")
+			}
 		case 4:
 			executed = executeSwapWeapon(ally, party)
+			if executed {
+				logger.Log(turn, ally.Name(), "Cambia de arma equipada")
+			}
 		case 5:
 			executed = executeSwapArmor(ally, party)
+			if executed {
+				logger.Log(turn, ally.Name(), "Cambia de armadura equipada")
+			}
 		case 6:
 			// Huir — probabilidad base 40%, mejorable con el talento "Pies Ligeros" de
 			// quien intenta la fuga.
@@ -484,6 +564,9 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 		case 7:
 			if ally.CanInspect() {
 				executed = executeInspect(enemies)
+				if executed {
+					logger.Log(turn, ally.Name(), "Inspecciona a un enemigo")
+				}
 			}
 			// Clase sin acceso a Inspeccionar: opción inválida, no consume el turno.
 		}
@@ -993,11 +1076,13 @@ func executeSwapArmor(attacker *models.Character, party *models.Party) bool {
 // (ellos eligen su acción desde el menú). El resto de funciones polimórficas
 // (ApplyDamage, PrintCombatStatus) siguen operando sobre Combatant. allies es la oleada
 // enemiga completa (Bloque 8): la necesitan Curar e Invocar, que actúan sobre el propio
-// bando en vez de atacar al party. Retorna el enemigo invocado si el movimiento elegido
-// fue de Invocación (nil en cualquier otro caso), para que StartCombat lo sume a la oleada.
-func enemyTurn(attacker *models.Enemy, defender models.Combatant, allies []*models.Enemy, turn int) *models.Enemy {
+// bando en vez de atacar al party. logger recibe un evento con el movimiento elegido
+// (Bloque 12). Retorna el enemigo invocado si el movimiento elegido fue de Invocación (nil
+// en cualquier otro caso), para que StartCombat lo sume a la oleada.
+func enemyTurn(attacker *models.Enemy, defender models.Combatant, allies []*models.Enemy, turn int, logger *CombatLogger) *models.Enemy {
 	move := attacker.ChooseMove()
 	fmt.Printf("\n👾 %s se prepara para usar [%s]...\n", attacker.Name(), move.Name())
+	logger.Log(turn, attacker.Name(), fmt.Sprintf("Usa [%s]", move.Name()))
 
 	switch move.Kind() {
 	case models.MoveKindPhysical:
