@@ -13,7 +13,7 @@
 - [x] **Bloque 2** — Las 7 clases
 - [x] **Bloque 3** — Roster, Party y Orden por Velocidad ⭐
 - [x] **Bloque 4** — Hechizos: tipado, catálogo y aprendizaje
-- [ ] **Bloque 5** — Hechizos avanzados e Inspeccionar
+- [x] **Bloque 5** — Hechizos avanzados e Inspeccionar
 - [ ] **Bloque 6** — Sistema de disparadores de combate
 - [ ] **Bloque 7** — Talentos por clase y talentos-truco
 - [ ] **Bloque 8** — Enemigos: bestiario, élites, botín y resistencias
