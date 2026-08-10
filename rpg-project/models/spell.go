@@ -14,6 +14,13 @@ const (
 	SpellDebuff SpellType = "Debuff" // Aplica un efecto negativo a un enemigo
 	SpellDoT    SpellType = "DoT"    // Daño repetido por turno sobre un enemigo
 	SpellDrain  SpellType = "Drain"  // Daño a un enemigo que cura al lanzador
+
+	// Riesgo/recompensa (Bloque 5): habilidades cuyo verdadero costo no es el Maná sino
+	// algo táctico -- Vida propia, una estadística propia anulada, o una apuesta directa.
+	SpellRiskyPhysical SpellType = "RiskyPhysical" // Daño físico duplicado, autolesión (Filo Sangriento)
+	SpellRiskyMagic    SpellType = "RiskyMagic"    // Daño mágico enorme, anula la Def. Mágica propia (Canalización Arcana)
+	SpellHPToMP        SpellType = "HPToMP"        // Convierte Vida propia en Maná 2:1 (Pacto Oscuro)
+	SpellGamble        SpellType = "Gamble"        // 50% daño triple / 50% fallo total (Todo o Nada)
 )
 
 // Spell representa un hechizo mágico que puede aprender y lanzar un personaje (Semana 4 Structs)
@@ -26,13 +33,27 @@ type Spell struct {
 
 	// statusKind y duration solo aplican a Buff/Debuff/DoT: qué StatusEffect concreto
 	// se aplica (ver models/status_effect.go) y cuántos turnos dura. Mismo patrón que
-	// EnemyMove (models/enemy_move.go).
+	// EnemyMove (models/enemy_move.go). RiskyMagic reutiliza duration para los turnos que
+	// dura la Defensa Mágica propia anulada tras lanzarlo.
 	statusKind string
 	duration   int
 
 	// drainPercent solo aplica a Drain: qué porcentaje del daño infligido se convierte
 	// en curación para el lanzador.
 	drainPercent int
+
+	// targetsAll marca un hechizo de Área (Bloque 5): en vez de pedir un único objetivo,
+	// golpea a todos los enemigos vivos a ~60% de potencia. Da sentido táctico a las
+	// oleadas de varios enemigos.
+	targetsAll bool
+
+	// selfHPPercent solo aplica a RiskyPhysical: qué porcentaje de la Vida máxima del
+	// lanzador se autoinfligen como costo del golpe (Filo Sangriento).
+	selfHPPercent int
+
+	// hpCost solo aplica a HPToMP: cuánta Vida consume el hechizo. La conversión a Maná
+	// es siempre 2:1 (razón fija del Pacto Oscuro), así que no hace falta otro campo.
+	hpCost int
 }
 
 // NewSpell construye un hechizo de Daño o Curación: no necesita StatusEffect ni drenaje.
@@ -73,6 +94,68 @@ func NewDrainSpell(name, element string, mpCost, power, drainPercent int) Spell 
 	}
 }
 
+// NewRiskyPhysicalSpell construye un hechizo de Riesgo/Recompensa físico: golpea con el
+// Ataque Físico del lanzador (no el Mágico, a diferencia del resto de hechizos) al doble
+// de potencia, y le autoinflige selfHPPercent% de su Vida máxima como costo del golpe
+// (identidad del Warrior: Filo Sangriento).
+func NewRiskyPhysicalSpell(name, element string, mpCost, power, selfHPPercent int) Spell {
+	return Spell{
+		name:          name,
+		element:       element,
+		spellType:     SpellRiskyPhysical,
+		mpCost:        mpCost,
+		power:         power,
+		selfHPPercent: selfHPPercent,
+	}
+}
+
+// NewRiskyMagicSpell construye un hechizo de Riesgo/Recompensa mágico: daño mágico
+// elevado que, tras lanzarlo, anula la Defensa Mágica propia durante `duration` turnos
+// (identidad del Mago Negro: Canalización Arcana).
+func NewRiskyMagicSpell(name, element string, mpCost, power, duration int) Spell {
+	return Spell{
+		name:      name,
+		element:   element,
+		spellType: SpellRiskyMagic,
+		mpCost:    mpCost,
+		power:     power,
+		duration:  duration,
+	}
+}
+
+// NewHPToMPSpell construye un hechizo que convierte Vida en Maná a razón 2:1: consume
+// hpCost puntos de Vida y restaura hpCost/2 de Maná. No tiene costo de Maná propio -- el
+// costo es la Vida misma (identidad del Nigromante: Pacto Oscuro).
+func NewHPToMPSpell(name string, hpCost int) Spell {
+	return Spell{
+		name:      name,
+		element:   ElementNone,
+		spellType: SpellHPToMP,
+		hpCost:    hpCost,
+	}
+}
+
+// NewGambleSpell construye un hechizo de apuesta: 50% de probabilidad de infligir daño
+// físico triple, 50% de fallar por completo (identidad del Rogue: Todo o Nada).
+func NewGambleSpell(name, element string, mpCost, power int) Spell {
+	return Spell{
+		name:      name,
+		element:   element,
+		spellType: SpellGamble,
+		mpCost:    mpCost,
+		power:     power,
+	}
+}
+
+// WithAreaEffect marca un hechizo como de Área (Bloque 5): golpeará a todos los enemigos
+// vivos a ~60% de potencia en vez de a un único objetivo elegido. Se aplica como
+// modificador tras construir el hechizo con cualquiera de los New* de arriba (receptor por
+// valor: retorna una copia, no muta el original), para no multiplicar constructores.
+func (s Spell) WithAreaEffect() Spell {
+	s.targetsAll = true
+	return s
+}
+
 // Getters (Encapsulación - Semana 5)
 func (s Spell) Name() string         { return s.name }
 func (s Spell) Element() string      { return s.element }
@@ -82,9 +165,21 @@ func (s Spell) SpellType() SpellType { return s.spellType }
 func (s Spell) StatusKind() string   { return s.statusKind }
 func (s Spell) Duration() int        { return s.duration }
 func (s Spell) DrainPercent() int    { return s.drainPercent }
+func (s Spell) TargetsAll() bool     { return s.targetsAll }
+func (s Spell) SelfHPPercent() int   { return s.selfHPPercent }
+func (s Spell) HPCost() int          { return s.hpCost }
 
 // Description retorna una cadena descriptiva para mostrar en menús (Receptor por valor - Semana 4)
 func (s Spell) Description() string {
+	if s.targetsAll {
+		return s.baseDescription() + " | 🌪️ ÁREA (~60% a todos)"
+	}
+	return s.baseDescription()
+}
+
+// baseDescription arma la descripción propia de cada SpellType, antes de que Description
+// le añada el sufijo de Área si corresponde.
+func (s Spell) baseDescription() string {
 	switch s.spellType {
 	case SpellDamage:
 		return fmt.Sprintf("%-20s | Tipo: Daño (%-5s)      | Costo MP: %2d | Poder: %d", s.name, s.element, s.mpCost, s.power)
@@ -98,6 +193,14 @@ func (s Spell) Description() string {
 		return fmt.Sprintf("%-20s | Tipo: Daño Continuo (%-5s) | Costo MP: %2d | %d/turno (%d turnos)", s.name, s.element, s.mpCost, s.power, s.duration)
 	case SpellDrain:
 		return fmt.Sprintf("%-20s | Tipo: Drenaje (%-5s)   | Costo MP: %2d | Poder: %d | Roba %d%% como Vida", s.name, s.element, s.mpCost, s.power, s.drainPercent)
+	case SpellRiskyPhysical:
+		return fmt.Sprintf("%-20s | Tipo: Riesgo Físico (%-5s) | Costo MP: %2d | Poder: %d x2 | Autolesión: %d%% Vida máx.", s.name, s.element, s.mpCost, s.power, s.selfHPPercent)
+	case SpellRiskyMagic:
+		return fmt.Sprintf("%-20s | Tipo: Riesgo Mágico (%-5s) | Costo MP: %2d | Poder: %d | Def. Mágica a 0 (%d turnos)", s.name, s.element, s.mpCost, s.power, s.duration)
+	case SpellHPToMP:
+		return fmt.Sprintf("%-20s | Tipo: Pacto de Vida    | Costo: %d Vida → %d Maná", s.name, s.hpCost, s.hpCost/2)
+	case SpellGamble:
+		return fmt.Sprintf("%-20s | Tipo: Apuesta (%-5s)   | Costo MP: %2d | 50%% Poder: %d x3 / 50%% Fallo total", s.name, s.element, s.mpCost, s.power)
 	default:
 		return fmt.Sprintf("%-20s | Costo MP: %d", s.name, s.mpCost)
 	}
