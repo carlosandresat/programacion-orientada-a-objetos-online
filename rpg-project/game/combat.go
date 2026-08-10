@@ -434,7 +434,11 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 		case 2:
 			executed = executeSpellAttack(ally, enemies, turn)
 		case 3:
-			executed = executeUseItem(party)
+			used, fled := executeUseItem(party)
+			if fled {
+				return true
+			}
+			executed = used
 		case 4:
 			executed = executeSwapWeapon(ally, party)
 		case 5:
@@ -800,8 +804,11 @@ func executeInspect(enemies []*models.Enemy) bool {
 }
 
 // executeUseItem usa un consumible de la mochila compartida del party, eligiendo sobre
-// qué aliado se aplica su efecto.
-func executeUseItem(party *models.Party) bool {
+// qué aliado se aplica su efecto. Retorna (executed, fled): fled es true solo cuando el
+// consumible usado fue una Piedra de Retirada (EffectGuaranteedFlee, Bloque 10), cuya huida
+// garantizada tiene que resolverse aquí porque Item.Use solo puede devolver un mensaje, no
+// terminar el combate.
+func executeUseItem(party *models.Party) (bool, bool) {
 	bag := party.Bag()
 	consumables := make([]int, 0) // Guardar índices originales
 
@@ -817,7 +824,7 @@ func executeUseItem(party *models.Party) bool {
 
 	if len(consumables) == 0 {
 		fmt.Println("🚫 No hay consumibles disponibles en la mochila del party.")
-		return false
+		return false, false
 	}
 	fmt.Println(" [0] Cancelar")
 	fmt.Print("Selecciona consumible a usar: ")
@@ -826,22 +833,29 @@ func executeUseItem(party *models.Party) bool {
 	fmt.Scan(&choice)
 
 	if choice < 1 || choice > len(consumables) {
-		return false
+		return false, false
 	}
 
 	target := selectAllyTarget(party)
 	if target == nil {
-		return false
+		return false, false
 	}
 
 	realIdx := consumables[choice-1]
+	selectedItem := bag[realIdx]
+	guaranteedFlee := selectedItem.EffectType() == models.EffectGuaranteedFlee
+
 	item, err := party.RemoveFromBag(realIdx)
 	if err == nil {
 		fmt.Println(" ", item.Use(target))
-		return true
+		if guaranteedFlee {
+			fmt.Println("💨💨 ¡La Piedra de Retirada abre una vía de escape instantánea para todo el party!")
+			return true, true
+		}
+		return true, false
 	}
 
-	return false
+	return false, false
 }
 
 // executeSwapWeapon cambia el arma equipada de un aliado, tomándola de la mochila del party

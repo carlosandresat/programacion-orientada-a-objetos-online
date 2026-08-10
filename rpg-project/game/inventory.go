@@ -24,8 +24,8 @@ func OpenInventory(party *models.Party) {
 		fmt.Printf("💰 Oro del party: %d\n", party.Gold())
 		fmt.Println("---------------------------------------------")
 		for _, m := range party.Members() {
-			fmt.Printf(" %-12s (Nivel %2d) | 🗡️ %s | 🛡️ %s\n",
-				m.Name(), m.Level(), getEquipmentName(m.Weapon()), getEquipmentName(m.Armor()))
+			fmt.Printf(" %-12s (Nivel %2d) | 🗡️ %s | 🛡️ %s | 🧿 %s\n",
+				m.Name(), m.Level(), getEquipmentName(m.Weapon()), getEquipmentName(m.Armor()), getEquipmentName(m.Accessory()))
 		}
 		fmt.Println("---------------------------------------------")
 
@@ -128,6 +128,21 @@ func OpenInventory(party *models.Party) {
 							party.AddToBag(*displaced)
 						}
 						fmt.Printf("🛡️ ¡%s equipó %s como su nueva armadura!\n", member.Name(), item.Name())
+					}
+				}
+			} else if selectedItem.IsAccessory() {
+				// Equipar Accesorio (Bloque 10 — tercer slot de equipo)
+				item, err := party.RemoveFromBag(itemIdx)
+				if err == nil {
+					displaced, errEquip := member.EquipAccessory(&item)
+					if errEquip != nil {
+						fmt.Println("❌ Error:", errEquip)
+						party.AddToBag(item)
+					} else {
+						if displaced != nil {
+							party.AddToBag(*displaced)
+						}
+						fmt.Printf("🧿 ¡%s equipó %s como su nuevo accesorio!\n", member.Name(), item.Name())
 					}
 				}
 			}
