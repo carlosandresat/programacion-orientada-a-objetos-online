@@ -8,6 +8,7 @@ import (
 const (
 	CategoryWeapon     = "Weapon"
 	CategoryArmor      = "Armor"
+	CategoryAccessory  = "Accessory" // Tercer slot de equipo: anillos y amuletos con efectos pasivos (Bloque 10)
 	CategoryConsumable = "Consumable"
 	CategoryTome       = "Tome" // Grimorio: enseña un hechizo permanentemente al usarse (Bloque 4)
 )
@@ -20,6 +21,39 @@ const (
 	EffectDebuffDefense = "DebuffDefense" // Reduce la defensa enemiga
 	EffectDebuffAttack  = "DebuffAttack"  // Reduce el ataque enemigo
 	EffectLifesteal     = "Lifesteal"     // Roba vida según el daño infligido (%)
+
+	// EffectMagicDefense (Bloque 10) aumenta la Defensa Mágica al equiparse. Antes ningún
+	// ítem otorgaba Defensa Mágica, así que no había forma de prepararse con equipo contra
+	// jefes mágicos (ver models/boss.go).
+	EffectMagicDefense = "MagicDefense"
+)
+
+// Tipos de efectos pasivos para accesorios (Bloque 10, tercer slot de equipo — ver
+// Character.accessory en character.go)
+const (
+	EffectResistElement = "ResistElement" // Reduce % el daño recibido de un elemento (ver Character.ElementResistance)
+	EffectRegen         = "Regen"         // Cura HP al inicio de cada turno propio del portador
+	EffectGoldBonus     = "GoldBonus"     // % extra de Oro obtenido en combate
+	EffectSpeedBoost    = "SpeedBoost"    // Aumenta la Velocidad
+)
+
+// Tipos de efecto para los consumibles tácticos (Bloque 10): dan una respuesta concreta a
+// un Aturdimiento, una Quemadura o una pelea perdida, más allá de curar Vida/Maná.
+const (
+	EffectCureDoT            = "CureDoT"            // Antídoto: limpia los efectos de daño continuo activos
+	EffectTacticalMagicBoost = "TacticalMagicBoost" // Elixir de Concentración: +Atq. Mágico temporal
+	EffectTacticalIronSkin   = "TacticalIronSkin"   // Tónico de Hierro: +Def. Física temporal
+	EffectGuaranteedFlee     = "GuaranteedFlee"     // Piedra de Retirada: huida garantizada del combate
+)
+
+// Rareza de un ítem (Bloque 10): afecta el prefijo mostrado en menús y, indirectamente, el
+// precio que se le asigna en el catálogo. Los Legendarios nunca se venden en la tienda — solo
+// caen del botín de jefes (ver models/boss.go, bossLoot).
+const (
+	RarityCommon    = "Común"
+	RarityRare      = "Raro"
+	RarityEpic      = "Épico"
+	RarityLegendary = "Legendario"
 )
 
 // Item representa un objeto del juego (Semana 4 Structs)
@@ -31,6 +65,7 @@ type Item struct {
 	element     string
 	effectType  string
 	effectValue int
+	rarity      string // Común/Raro/Épico/Legendario (Bloque 10, ver constantes Rarity*)
 
 	// tomeClass y tomeSpell solo aplican a CategoryTome (Bloque 4): la clase que puede
 	// aprovechar el grimorio y el hechizo que enseña al usarse.
@@ -48,6 +83,7 @@ func NewItem(name, category string, value, price int) Item {
 		element:     ElementNone,
 		effectType:  EffectNone,
 		effectValue: 0,
+		rarity:      RarityCommon,
 	}
 }
 
@@ -61,6 +97,68 @@ func NewElementalWeapon(name string, value, price int, element, effectType strin
 		element:     element,
 		effectType:  effectType,
 		effectValue: effectValue,
+		rarity:      RarityCommon,
+	}
+}
+
+// NewAccessory construye un accesorio (Bloque 10): el tercer slot de equipo, con un efecto
+// pasivo elegido de las constantes Effect* de accesorios de arriba. `element` solo se usa
+// cuando effectType es EffectResistElement (el elemento que resiste); en cualquier otro caso
+// se pasa ElementNone.
+func NewAccessory(name string, price int, element, effectType string, effectValue int, rarity string) Item {
+	return Item{
+		name:        name,
+		category:    CategoryAccessory,
+		price:       price,
+		element:     element,
+		effectType:  effectType,
+		effectValue: effectValue,
+		rarity:      rarity,
+	}
+}
+
+// NewTacticalConsumable construye un consumible táctico (Bloque 10): usa el campo
+// effectType para decidir su efecto en Item.Use en vez de curar Vida/Maná por defecto (ver
+// constantes EffectCureDoT/EffectTacticalMagicBoost/EffectTacticalIronSkin/EffectGuaranteedFlee).
+func NewTacticalConsumable(name, effectType string, effectValue, price int, rarity string) Item {
+	return Item{
+		name:        name,
+		category:    CategoryConsumable,
+		price:       price,
+		element:     ElementNone,
+		effectType:  effectType,
+		effectValue: effectValue,
+		rarity:      rarity,
+	}
+}
+
+// WithRarity encadena la rareza sobre un ítem ya construido (Bloque 10), para no tener que
+// añadir un parámetro de rareza a cada constructor existente.
+func (i Item) WithRarity(rarity string) Item {
+	i.rarity = rarity
+	return i
+}
+
+// NewLegendaryDragonFang es el arma Legendaria exclusiva del botín del Gran Dragón Carmesí
+// (Bloque 10, ver models/boss.go): los Legendarios solo caen de jefes, nunca se venden en
+// la tienda.
+func NewLegendaryDragonFang() Item {
+	return Item{
+		name: "Colmillo del Dragón Carmesí", category: CategoryWeapon,
+		value: 32, price: 500, element: ElementFire,
+		effectType: EffectLifesteal, effectValue: 15,
+		rarity: RarityLegendary,
+	}
+}
+
+// NewLegendaryLeviathanHeart es el accesorio Legendario exclusivo del botín del Leviatán de
+// las Profundidades (Bloque 10, ver models/boss.go).
+func NewLegendaryLeviathanHeart() Item {
+	return Item{
+		name: "Corazón del Leviatán", category: CategoryAccessory,
+		price: 550, element: ElementWater,
+		effectType: EffectResistElement, effectValue: 50,
+		rarity: RarityLegendary,
 	}
 }
 
@@ -75,6 +173,7 @@ func NewTome(name, class string, spell Spell, price int) Item {
 		element:   spell.Element(),
 		tomeClass: class,
 		tomeSpell: spell,
+		rarity:    RarityCommon,
 	}
 }
 
@@ -88,13 +187,30 @@ func (i Item) EffectType() string { return i.effectType }
 func (i Item) EffectValue() int   { return i.effectValue }
 func (i Item) TomeClass() string  { return i.tomeClass }
 func (i Item) TomeSpell() Spell   { return i.tomeSpell }
+func (i Item) Rarity() string     { return i.rarity }
 
 // Métodos de verificación
 func (i Item) IsWeapon() bool     { return i.category == CategoryWeapon }
 func (i Item) IsArmor() bool      { return i.category == CategoryArmor }
+func (i Item) IsAccessory() bool  { return i.category == CategoryAccessory }
 func (i Item) IsConsumable() bool { return i.category == CategoryConsumable }
 func (i Item) IsTome() bool       { return i.category == CategoryTome }
 func (i Item) HasEffect() bool    { return i.effectType != EffectNone }
+
+// rarityPrefix antepone un ícono corto según la rareza del ítem (Bloque 10), para que se
+// distinga de un vistazo en los menús de tienda e inventario sin ocupar mucho espacio.
+func (i Item) rarityPrefix() string {
+	switch i.rarity {
+	case RarityRare:
+		return "🔵 "
+	case RarityEpic:
+		return "🟣 "
+	case RarityLegendary:
+		return "🟡 "
+	default:
+		return ""
+	}
+}
 
 // CanTeach indica si este grimorio puede enseñarse al personaje dado: solo su propia
 // clase puede aprovecharlo (Bloque 4). Se valida antes de sacar el ítem de la mochila
@@ -124,17 +240,46 @@ func (i Item) Description() string {
 		case EffectLifesteal:
 			effStr = fmt.Sprintf(" 🩸 Lifesteal %d%%", i.effectValue)
 		}
-		return fmt.Sprintf("%-18s | Arma (ATK: %2d)%s%s | Precio: %3d Oro", i.name, i.value, elemStr, effStr, i.price)
+		return fmt.Sprintf("%s%-18s | Arma (ATK: %2d)%s%s | %s | Precio: %3d Oro", i.rarityPrefix(), i.name, i.value, elemStr, effStr, i.rarity, i.price)
 
 	case CategoryArmor:
 		effStr := ""
 		if i.effectType == EffectBoostMagic {
-			effStr = fmt.Sprintf(" ✨ Magic +%d", i.effectValue)
+			effStr = fmt.Sprintf(" ✨ Magic Atk +%d", i.effectValue)
+		} else if i.effectType == EffectMagicDefense {
+			effStr = fmt.Sprintf(" 🌀 Magic Def +%d", i.effectValue)
 		}
-		return fmt.Sprintf("%-18s | Armadura (DEF: %2d)%s | Precio: %3d Oro", i.name, i.value, effStr, i.price)
+		return fmt.Sprintf("%s%-18s | Armadura (DEF: %2d)%s | %s | Precio: %3d Oro", i.rarityPrefix(), i.name, i.value, effStr, i.rarity, i.price)
+
+	case CategoryAccessory:
+		effStr := ""
+		switch i.effectType {
+		case EffectResistElement:
+			effStr = fmt.Sprintf(" 🌀 Resistencia %s -%d%% daño", i.element, i.effectValue)
+		case EffectRegen:
+			effStr = fmt.Sprintf(" 💚 Regeneración +%d HP/turno", i.effectValue)
+		case EffectGoldBonus:
+			effStr = fmt.Sprintf(" 🍀 Oro +%d%%", i.effectValue)
+		case EffectSpeedBoost:
+			effStr = fmt.Sprintf(" 🏃 Velocidad +%d", i.effectValue)
+		}
+		return fmt.Sprintf("%s%-18s | Accesorio%s | %s | Precio: %3d Oro", i.rarityPrefix(), i.name, effStr, i.rarity, i.price)
 
 	case CategoryConsumable:
-		return fmt.Sprintf("%-18s | Consumible (Efecto: %2d) | Precio: %3d Oro", i.name, i.value, i.price)
+		effStr := ""
+		switch i.effectType {
+		case EffectCureDoT:
+			effStr = " 🧪 Cura efectos de daño continuo"
+		case EffectTacticalMagicBoost:
+			effStr = fmt.Sprintf(" ✨ Atq. Mágico +%d (3 turnos)", i.effectValue)
+		case EffectTacticalIronSkin:
+			effStr = fmt.Sprintf(" 🛡️ Def. Física +%d (3 turnos)", i.effectValue)
+		case EffectGuaranteedFlee:
+			effStr = " 💨 Huida garantizada del combate"
+		default:
+			effStr = fmt.Sprintf(" (Efecto: %d)", i.value)
+		}
+		return fmt.Sprintf("%s%-18s | Consumible%s | %s | Precio: %3d Oro", i.rarityPrefix(), i.name, effStr, i.rarity, i.price)
 
 	case CategoryTome:
 		return fmt.Sprintf("%-18s | Grimorio de %-11s — Enseña [%s] | Precio: %3d Oro", i.name, i.tomeClass, i.tomeSpell.Name(), i.price)
@@ -158,6 +303,32 @@ func (i *Item) Use(target *Character) string {
 	if !i.IsConsumable() {
 		return fmt.Sprintf("❌ [%s] no puede usarse directamente. Equipa este objeto desde el inventario.", i.name)
 	}
+
+	// Consumibles tácticos (Bloque 10): dan una respuesta concreta a un Aturdimiento, una
+	// Quemadura o una pelea perdida, en vez de solo curar Vida/Maná.
+	switch i.effectType {
+	case EffectCureDoT:
+		removed := target.RemoveStatusEffectsOfKind(StatusDamageOverTime)
+		if removed == 0 {
+			return fmt.Sprintf("🧪 ¡Usaste %s! %s no tenía ningún efecto de daño continuo que curar.", i.name, target.Name())
+		}
+		return fmt.Sprintf("🧪 ¡Usaste %s! %s se libera de %d efecto(s) de daño continuo.", i.name, target.Name(), removed)
+
+	case EffectTacticalMagicBoost:
+		target.AddStatusEffect(NewStatusEffect(i.name, StatusBuffMagicAttack, ElementNone, i.effectValue, 3))
+		return fmt.Sprintf("✨ ¡Usaste %s! %s gana +%d Ataque Mágico durante 3 turnos.", i.name, target.Name(), i.effectValue)
+
+	case EffectTacticalIronSkin:
+		target.AddStatusEffect(NewStatusEffect(i.name, StatusBuffPhysicalDefense, ElementNone, i.effectValue, 3))
+		return fmt.Sprintf("🛡️ ¡Usaste %s! %s gana +%d Defensa Física durante 3 turnos.", i.name, target.Name(), i.effectValue)
+
+	case EffectGuaranteedFlee:
+		// La huida en sí la resuelve game.executeUseItem al detectar este efecto (necesita
+		// terminar el combate, algo que Use() no puede señalizar solo con un string): aquí
+		// únicamente se describe el objeto.
+		return fmt.Sprintf("💨 %s sostiene en alto [%s], abriendo una vía de escape instantánea.", target.Name(), i.name)
+	}
+
 	switch {
 	case i.name == "Elixir de Maná" || i.name == "Gran Elixir Maná":
 		// Consumibles de Maná
@@ -171,29 +342,54 @@ func (i *Item) Use(target *Character) string {
 }
 
 // Catálogo de Ítems Disponibles en la Tienda (Slice de Structs - Semana 3 y 4)
+// Bloque 10: de 15 a ~30 ítems, rellenando el salto de precios entre el equipo inicial y el
+// de 250 de oro, y sumando armaduras con Defensa Mágica, accesorios (tercer slot) y
+// consumibles tácticos. Los Legendarios (NewLegendaryDragonFang, NewLegendaryLeviathanHeart)
+// no aparecen aquí a propósito: solo caen del botín de jefes (ver models/boss.go).
 func GetShopCatalog() []Item {
 	return []Item{
 		// Armas
-		NewItem("Gran Espada de Hierro", CategoryWeapon, 25, 120),                                // Daño puro alto
-		NewElementalWeapon("Espada Flamante", 20, 150, ElementFire, EffectNone, 0),               // Elemental Fuego
-		NewElementalWeapon("Martillo de Escarcha", 18, 160, ElementWater, EffectDebuffAttack, 4), // Aguar/Debuff Atk
-		NewElementalWeapon("Daga Ácida", 12, 110, ElementEarth, EffectDebuffDefense, 3),          // Debuff Def
-		NewElementalWeapon("Báculo Arcano", 8, 140, ElementNone, EffectBoostMagic, 15),           // Potenciador Mágico
-		NewElementalWeapon("Hoja Sangrienta", 15, 180, ElementDark, EffectLifesteal, 20),         // Robavida
-		NewElementalWeapon("Arco Tormenta", 16, 170, ElementWind, EffectDrainMP, 5),              // Drena MP
+		NewItem("Espada Corta", CategoryWeapon, 12, 60).WithRarity(RarityCommon),                                        // Relleno barato, entre el equipo inicial y las elementales
+		NewItem("Gran Espada de Hierro", CategoryWeapon, 25, 120).WithRarity(RarityCommon),                              // Daño puro alto
+		NewElementalWeapon("Espada Flamante", 20, 150, ElementFire, EffectNone, 0).WithRarity(RarityRare),               // Elemental Fuego
+		NewElementalWeapon("Martillo de Escarcha", 18, 160, ElementWater, EffectDebuffAttack, 4).WithRarity(RarityRare), // Aguar/Debuff Atk
+		NewElementalWeapon("Daga Ácida", 12, 110, ElementEarth, EffectDebuffDefense, 3).WithRarity(RarityCommon),        // Debuff Def
+		NewElementalWeapon("Báculo Arcano", 8, 140, ElementNone, EffectBoostMagic, 15).WithRarity(RarityRare),           // Potenciador Mágico
+		NewElementalWeapon("Vara Encantada", 10, 200, ElementNone, EffectBoostMagic, 22).WithRarity(RarityRare),         // Relleno de gama alta para magos
+		NewElementalWeapon("Hoja Sangrienta", 15, 180, ElementDark, EffectLifesteal, 20).WithRarity(RarityEpic),         // Robavida
+		NewElementalWeapon("Arco Tormenta", 16, 170, ElementWind, EffectDrainMP, 5).WithRarity(RarityRare),              // Drena MP
+		NewItem("Hacha Colosal", CategoryWeapon, 28, 220).WithRarity(RarityRare),                                        // Relleno de gama alta, daño puro
 
 		// Armaduras
-		NewItem("Armadura de Cuero", CategoryArmor, 5, 40),
-		NewItem("Malla de Hierro", CategoryArmor, 10, 100),
-		// Túnica de Mago: armadura con bonificación mágica (se crea con campos manuales)
-		{name: "Túnica de Mago", category: CategoryArmor, value: 3, price: 130, element: ElementNone, effectType: EffectBoostMagic, effectValue: 8},
-		NewItem("Escamas de Dragón", CategoryArmor, 15, 250),
+		NewItem("Armadura de Cuero", CategoryArmor, 5, 40).WithRarity(RarityCommon),
+		{name: "Escudo de Roble", category: CategoryArmor, value: 7, price: 65, element: ElementNone, effectType: EffectNone, rarity: RarityCommon}, // Relleno barato
+		NewItem("Malla de Hierro", CategoryArmor, 10, 100).WithRarity(RarityCommon),
+		// Túnica de Mago: armadura con bonificación de Ataque Mágico (se crea con campos manuales)
+		{name: "Túnica de Mago", category: CategoryArmor, value: 3, price: 130, element: ElementNone, effectType: EffectBoostMagic, effectValue: 8, rarity: RarityRare},
+		// Manto Sagrado: primera armadura del catálogo que otorga Defensa Mágica (Bloque 10)
+		{name: "Manto Sagrado", category: CategoryArmor, value: 8, price: 170, element: ElementNone, effectType: EffectMagicDefense, effectValue: 10, rarity: RarityRare},
+		NewItem("Escamas de Dragón", CategoryArmor, 15, 250).WithRarity(RarityEpic),
+		NewItem("Placa del Guardián", CategoryArmor, 20, 300).WithRarity(RarityEpic), // Relleno de gama alta
 
-		// Consumibles
-		NewItem("Poción de Vida", CategoryConsumable, 30, 20),
-		NewItem("Super Poción", CategoryConsumable, 80, 50),
-		NewItem("Elixir de Maná", CategoryConsumable, 20, 25),
-		NewItem("Gran Elixir Maná", CategoryConsumable, 50, 60),
+		// Accesorios (Bloque 10 — tercer slot de equipo, ver Character.EquipAccessory)
+		NewAccessory("Botas Veloces", 120, ElementNone, EffectSpeedBoost, 6, RarityCommon),
+		NewAccessory("Anillo del Mercader", 130, ElementNone, EffectGoldBonus, 20, RarityCommon),
+		NewAccessory("Amuleto de Regeneración", 140, ElementNone, EffectRegen, 8, RarityRare),
+		NewAccessory("Anillo de Escamas de Hielo", 150, ElementIce, EffectResistElement, 30, RarityRare),
+
+		// Consumibles de Vida/Maná
+		NewItem("Poción de Vida", CategoryConsumable, 30, 20).WithRarity(RarityCommon),
+		NewItem("Super Poción", CategoryConsumable, 80, 50).WithRarity(RarityCommon),
+		NewItem("Poción Suprema", CategoryConsumable, 150, 130).WithRarity(RarityEpic), // Relleno de gama alta
+		NewItem("Elixir de Maná", CategoryConsumable, 20, 25).WithRarity(RarityCommon),
+		NewItem("Gran Elixir Maná", CategoryConsumable, 50, 60).WithRarity(RarityCommon),
+
+		// Consumibles tácticos (Bloque 10): respuesta concreta a un Aturdimiento, una
+		// Quemadura o una pelea perdida — hoy no había ninguna.
+		NewTacticalConsumable("Antídoto", EffectCureDoT, 0, 25, RarityCommon),
+		NewTacticalConsumable("Elixir de Concentración", EffectTacticalMagicBoost, 6, 45, RarityRare),
+		NewTacticalConsumable("Tónico de Hierro", EffectTacticalIronSkin, 6, 40, RarityRare),
+		NewTacticalConsumable("Piedra de Retirada", EffectGuaranteedFlee, 0, 60, RarityRare),
 	}
 }
 

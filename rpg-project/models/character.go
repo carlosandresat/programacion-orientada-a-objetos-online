@@ -24,9 +24,10 @@ type Character struct {
 	magicDefense    int
 	speed           int // Decide el orden de turno a partir del Bloque 3 (Semana 6)
 
-	weapon *Item   // Struct Composition (Semana 4)
-	armor  *Item   // Struct Composition
-	spells []Spell // Slice de Structs (Semana 3 & 4)
+	weapon    *Item   // Struct Composition (Semana 4)
+	armor     *Item   // Struct Composition
+	accessory *Item   // Tercer slot de equipo: anillos y amuletos con efectos pasivos (Bloque 10)
+	spells    []Spell // Slice de Structs (Semana 3 & 4)
 
 	statusEffects []StatusEffect // Efectos de estado activos (Ampliación Pre-Semana 7)
 
@@ -165,10 +166,11 @@ func (c *Character) BasePhysicalDefense() int { return c.physicalDefense }
 func (c *Character) BaseMagicDefense() int    { return c.magicDefense }
 func (c *Character) BaseSpeed() int           { return c.speed }
 
-func (c *Character) Weapon() *Item   { return c.weapon }
-func (c *Character) Armor() *Item    { return c.armor }
-func (c *Character) Spells() []Spell { return c.spells }
-func (c *Character) IsAlive() bool   { return c.hp > 0 }
+func (c *Character) Weapon() *Item    { return c.weapon }
+func (c *Character) Armor() *Item     { return c.armor }
+func (c *Character) Accessory() *Item { return c.accessory }
+func (c *Character) Spells() []Spell  { return c.spells }
+func (c *Character) IsAlive() bool    { return c.hp > 0 }
 
 // EffectivePhysicalAttack calcula el Ataque Físico total: base + arma equipada + efectos de estado
 func (c *Character) EffectivePhysicalAttack() int {
@@ -213,10 +215,13 @@ func (c *Character) EffectivePhysicalDefense() int {
 	return def
 }
 
-// EffectiveMagicDefense calcula la Defensa Mágica total: base + efectos de estado
-// (por ahora ningún ítem otorga Defensa Mágica directamente).
+// EffectiveMagicDefense calcula la Defensa Mágica total: base + bonus MagicDefense de la
+// armadura equipada (Bloque 10 — antes ningún ítem lo otorgaba) + efectos de estado.
 func (c *Character) EffectiveMagicDefense() int {
 	def := c.magicDefense
+	if c.armor != nil && c.armor.EffectType() == EffectMagicDefense {
+		def += c.armor.EffectValue()
+	}
 	def += sumModifier(c.statusEffects, StatusBuffMagicDefense, StatusDebuffMagicDefense)
 	if def < 0 {
 		def = 0
@@ -224,14 +229,28 @@ func (c *Character) EffectiveMagicDefense() int {
 	return def
 }
 
-// EffectiveSpeed calcula la Velocidad total: base + efectos de estado
+// EffectiveSpeed calcula la Velocidad total: base + bonus del accesorio equipado
+// (EffectSpeedBoost, Bloque 10) + efectos de estado
 func (c *Character) EffectiveSpeed() int {
 	spd := c.speed
+	if c.accessory != nil && c.accessory.EffectType() == EffectSpeedBoost {
+		spd += c.accessory.EffectValue()
+	}
 	spd += sumModifier(c.statusEffects, StatusBuffSpeed, StatusDebuffSpeed)
 	if spd < 1 {
 		spd = 1
 	}
 	return spd
+}
+
+// ElementResistance implementa la interfaz opcional Resistant (ver models/interfaces.go,
+// Bloque 10): un accesorio con efecto ResistElement reduce el % indicado del daño recibido
+// de ese elemento específico. Sin accesorio, o con uno de otro elemento, no hay resistencia.
+func (c *Character) ElementResistance(element string) int {
+	if c.accessory != nil && c.accessory.EffectType() == EffectResistElement && c.accessory.Element() == element {
+		return c.accessory.EffectValue()
+	}
+	return 0
 }
 
 // Setters y Métodos de Modificación con Validación y Manejo de Errores (Semana 5)
@@ -276,15 +295,39 @@ func (c *Character) StatusEffects() []StatusEffect {
 }
 
 // TickStatusEffects reduce la duración de cada efecto activo, aplica el daño de los
-// efectos de daño-por-turno y elimina los que ya expiraron.
+// efectos de daño-por-turno, elimina los que ya expiraron y aplica la regeneración del
+// accesorio equipado (EffectRegen, Bloque 10), si tiene uno y sigue con vida.
 func (c *Character) TickStatusEffects() []string {
 	updated, messages := tickStatusEffects(c.statusEffects, c.name, c.TakeDamage)
 	c.statusEffects = updated
+
+	if c.accessory != nil && c.accessory.EffectType() == EffectRegen && c.IsAlive() {
+		c.Heal(c.accessory.EffectValue())
+		messages = append(messages, fmt.Sprintf("💚 %s regenera %d de Vida gracias a [%s].", c.name, c.accessory.EffectValue(), c.accessory.Name()))
+	}
+
 	return messages
 }
 
 func (c *Character) HasStatus(kind string) bool {
 	return hasStatusKind(c.statusEffects, kind)
+}
+
+// RemoveStatusEffectsOfKind elimina todos los efectos de estado activos de un kind dado
+// (ej. limpiar una Quemadura/Veneno con un Antídoto, Bloque 10) y retorna cuántos se
+// quitaron.
+func (c *Character) RemoveStatusEffectsOfKind(kind string) int {
+	kept := make([]StatusEffect, 0, len(c.statusEffects))
+	removed := 0
+	for _, effect := range c.statusEffects {
+		if effect.Kind() == kind {
+			removed++
+			continue
+		}
+		kept = append(kept, effect)
+	}
+	c.statusEffects = kept
+	return removed
 }
 
 // Disparadores de Combate (Bloque 6) — ver models/trigger.go
@@ -330,7 +373,16 @@ func (c *Character) PendingTalentPoints() int { return c.pendingTalentPoints }
 func (c *Character) BloodthirstPercent() int  { return c.bloodthirstPercent }
 func (c *Character) FleetFootedPercent() int  { return c.fleetFootedPercent }
 func (c *Character) StatusDurationBonus() int { return c.statusDurationBonus }
-func (c *Character) GoldBonusPercent() int    { return c.goldBonusPercent }
+
+// GoldBonusPercent suma el % del talento "Botín Afortunado" con el del accesorio equipado
+// (EffectGoldBonus, Bloque 10), si tiene uno.
+func (c *Character) GoldBonusPercent() int {
+	total := c.goldBonusPercent
+	if c.accessory != nil && c.accessory.EffectType() == EffectGoldBonus {
+		total += c.accessory.EffectValue()
+	}
+	return total
+}
 
 // ApplyTalent gasta un punto de talento pendiente en la opción elegida (ya con su
 // tier y magnitud resueltos por models.RollTalentOptions) (Manejo de Errores - Semana 5).
@@ -452,6 +504,18 @@ func (c *Character) EquipArmor(item *Item) (*Item, error) {
 	return previous, nil
 }
 
+// EquipAccessory equipa el tercer slot de equipo (Bloque 10): anillos y amuletos con
+// efectos pasivos (resistencia elemental, regeneración, +oro, +Velocidad).
+func (c *Character) EquipAccessory(item *Item) (*Item, error) {
+	if item == nil || !item.IsAccessory() {
+		return nil, errors.New("el objeto seleccionado no es un accesorio válido")
+	}
+
+	previous := c.accessory
+	c.accessory = item
+	return previous, nil
+}
+
 func (c *Character) LearnSpell(spell Spell) {
 	c.spells = append(c.spells, spell)
 }
@@ -507,6 +571,10 @@ func (c *Character) StatusString() string {
 	if c.armor != nil {
 		armorName = c.armor.Name()
 	}
+	accessoryName := "Ninguno"
+	if c.accessory != nil {
+		accessoryName = c.accessory.Name()
+	}
 
 	return fmt.Sprintf(
 		"🛡️ HEROE: %s (Clase: %s | Nivel: %d)\n"+
@@ -515,13 +583,13 @@ func (c *Character) StatusString() string {
 			"🛡️ Defensa Física: %d (Base: %d) | 🌀 Defensa Mágica: %d (Base: %d)\n"+
 			"🏃 Velocidad: %d (Base: %d)\n"+
 			"⭐ XP: %d/%d\n"+
-			"🗡️ Arma: %s | 🛡️ Armadura: %s",
+			"🗡️ Arma: %s | 🛡️ Armadura: %s | 🧿 Accesorio: %s",
 		c.name, c.class, c.level,
 		c.hp, c.maxHP, c.mp, c.maxMP,
 		c.EffectivePhysicalAttack(), c.physicalAttack, c.EffectiveMagicAttack(), c.magicAttack,
 		c.EffectivePhysicalDefense(), c.physicalDefense, c.EffectiveMagicDefense(), c.magicDefense,
 		c.EffectiveSpeed(), c.speed,
 		c.xp, c.xpToNext,
-		weaponName, armorName,
+		weaponName, armorName, accessoryName,
 	)
 }
