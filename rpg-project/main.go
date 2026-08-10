@@ -35,8 +35,10 @@ func main() {
 
 		switch choice {
 		case 1:
-			// Exploración: combate, hallazgos, trampas o mercader ambulante
-			if game.Explore(party) {
+			// Exploración: combate, hallazgos, trampas, eventos con decisión o mercader
+			// ambulante, dentro del bioma que el jugador elija (Bloque 11)
+			zone := selectZone()
+			if game.Explore(party, zone) {
 				fmt.Println("\n🪦 GAME OVER — El party ha caído en la mazmorra. ¡Inténtalo de nuevo!")
 				os.Exit(0)
 			}
@@ -192,6 +194,25 @@ func createCharacter() *models.Character {
 	}
 
 	return models.NewCharacter(name, className)
+}
+
+// selectZone muestra el menú de biomas explorables (Bloque 11, ver models.Zone) y devuelve
+// el elegido. Una opción inválida cae por defecto en la primera zona del registro.
+func selectZone() models.Zone {
+	fmt.Println("\n--- ELIGE LA ZONA A EXPLORAR ---")
+	for idx, key := range models.ZoneOrder {
+		z := models.ZoneRegistry[key]
+		fmt.Printf(" [%d] %-10s (Nivel recomendado: %d) — %s\n", idx+1, z.Name(), z.RecommendedLevel(), z.Description())
+	}
+	fmt.Print("Selecciona una zona: ")
+
+	var choice int
+	_, err := fmt.Scan(&choice)
+	if err != nil || choice < 1 || choice > len(models.ZoneOrder) {
+		choice = 1
+	}
+
+	return models.ZoneRegistry[models.ZoneOrder[choice-1]]
 }
 
 func clearInputBuffer() {

@@ -75,6 +75,15 @@ func tomeMenu(party *models.Party, tomes []models.Item) {
 
 	party.AddToBag(selectedTome)
 	fmt.Printf("📖 ¡El party compró [%s] por %d de oro! Úsalo desde el inventario para aprenderlo.\n", selectedTome.Name(), selectedTome.Price())
+	grantGoodOmen(party)
+}
+
+// grantGoodOmen encola el bono persistente "Buen Presagio" (Bloque 11): comprar en la
+// tienda o al mercader ambulante (que reutiliza buyMenu, ver game/exploration.go) regenera
+// Maná al party durante los primeros 3 turnos de su próximo combate.
+func grantGoodOmen(party *models.Party) {
+	party.AddPendingBuff(models.NewStatusEffect("Buen Presagio", models.StatusManaRegen, models.ElementNone, 8, 3))
+	fmt.Println("🔮 ¡Buen Presagio! El party sentirá su maná fluir con más fuerza en su próximo combate.")
 }
 
 func buyMenu(party *models.Party, catalog []models.Item) {
@@ -105,6 +114,7 @@ func buyMenu(party *models.Party, catalog []models.Item) {
 	// Agregar a la mochila compartida
 	party.AddToBag(selectedItem)
 	fmt.Printf("🎉 ¡El party compró [%s] por %d de oro!\n", selectedItem.Name(), selectedItem.Price())
+	grantGoodOmen(party)
 }
 
 func sellMenu(party *models.Party) {
