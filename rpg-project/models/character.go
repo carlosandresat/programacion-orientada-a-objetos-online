@@ -296,10 +296,26 @@ func (c *Character) StatusEffects() []StatusEffect {
 
 // TickStatusEffects reduce la duración de cada efecto activo, aplica el daño de los
 // efectos de daño-por-turno, elimina los que ya expiraron y aplica la regeneración del
-// accesorio equipado (EffectRegen, Bloque 10), si tiene uno y sigue con vida.
+// accesorio equipado (EffectRegen, Bloque 10) y del bono persistente "Buen Presagio"
+// (StatusManaRegen, Bloque 11), si tiene alguno y sigue con vida.
 func (c *Character) TickStatusEffects() []string {
+	// La regeneración de Maná se calcula ANTES de tickStatusEffects, igual que el daño de un
+	// DoT: se cuenta la magnitud de los efectos todavía activos en este turno, antes de que
+	// se les reduzca la duración.
+	manaRegen := 0
+	for _, effect := range c.statusEffects {
+		if effect.Kind() == StatusManaRegen {
+			manaRegen += effect.Magnitude()
+		}
+	}
+
 	updated, messages := tickStatusEffects(c.statusEffects, c.name, c.TakeDamage)
 	c.statusEffects = updated
+
+	if manaRegen > 0 && c.IsAlive() {
+		c.RestoreMP(manaRegen)
+		messages = append(messages, fmt.Sprintf("🔮 %s regenera %d de Maná gracias a [Buen Presagio].", c.name, manaRegen))
+	}
 
 	if c.accessory != nil && c.accessory.EffectType() == EffectRegen && c.IsAlive() {
 		c.Heal(c.accessory.EffectValue())

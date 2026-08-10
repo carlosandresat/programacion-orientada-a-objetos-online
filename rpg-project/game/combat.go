@@ -45,6 +45,8 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 	}
 	fmt.Println("=======================================================")
 
+	applyPendingBuffs(party)
+
 	fmt.Println("\n--- ESTADO INICIAL ---")
 	printPartyGroup(party)
 	printEnemyGroup(enemies)
@@ -117,6 +119,32 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 	}
 
 	return false
+}
+
+// applyPendingBuffs concede al iniciar el combate los bonos persistentes acumulados durante
+// la exploración (Bloque 11: Sigilo por el resultado "Nada", Buen Presagio por comprar en la
+// tienda o al mercader) a todos los miembros vivos del party, y vacía la cola de Party — son
+// de un solo uso, no se acumulan de combate en combate.
+func applyPendingBuffs(party *models.Party) {
+	buffs := party.ConsumePendingBuffs()
+	for _, buff := range buffs {
+		fmt.Printf("\n✨ ¡Bono persistente activo! El party recibe [%s].\n", buff.Name())
+		for _, m := range party.AliveMembers() {
+			m.AddStatusEffect(buff)
+		}
+	}
+}
+
+// consumeSigilo revisa si el atacante trae el bono "Sigilo" (StatusFirstStrikeBonus, Bloque
+// 11): de ser así, lo retira (es de un solo uso) y duplica el poder de ataque ya calculado
+// antes de pasarlo a ApplyDamage.
+func consumeSigilo(attacker *models.Character, power int) int {
+	if !attacker.HasStatus(models.StatusFirstStrikeBonus) {
+		return power
+	}
+	attacker.RemoveStatusEffectsOfKind(models.StatusFirstStrikeBonus)
+	fmt.Println(" 🥷 ¡Sigilo! El golpe sorpresa duplica el daño.")
+	return power * 2
 }
 
 // buildInitiativeOrder arma la cola de turnos de la ronda: todos los combatientes vivos
@@ -483,6 +511,7 @@ func executePhysicalAttack(attacker *models.Character, enemies []*models.Enemy, 
 	// Factor de variabilidad aleatoria (+- 15%)
 	variance := 0.85 + (rand.Float64() * 0.30)
 	attackPower := int(float64(attacker.EffectivePhysicalAttack()) * variance)
+	attackPower = consumeSigilo(attacker, attackPower)
 
 	// ApplyDamage es una función polimórfica: recibe Combatant, no *Enemy (Semana 6).
 	// Un ataque con arma siempre es daño Físico, así que golpea la Defensa Física.
@@ -584,6 +613,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 		}
 		for _, target := range targets {
 			attackPower := int(float64(attacker.EffectiveMagicAttack()+selectedSpell.Power()) * multiplier)
+			attackPower = consumeSigilo(attacker, attackPower)
 
 			// ApplyDamage polimórfico: el hechizo ataca al Combatant enemigo (Semana 6).
 			// Un hechizo siempre es daño Mágico, así que golpea la Defensa Mágica.
@@ -605,6 +635,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 		}
 		for _, target := range targets {
 			attackPower := int(float64(attacker.EffectiveMagicAttack()+selectedSpell.Power()) * multiplier)
+			attackPower = consumeSigilo(attacker, attackPower)
 			finalDamage, elemMsg := models.ApplyDamage(selectedSpell.Element(), attackPower, target, models.MoveKindMagic)
 
 			fmt.Printf("🩸 ¡%s lanza %s! Infliges %d puntos de daño mágico a %s.\n", attacker.Name(), selectedSpell.Name(), finalDamage, target.Name())

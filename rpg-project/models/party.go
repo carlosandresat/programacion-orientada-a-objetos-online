@@ -17,6 +17,12 @@ type Party struct {
 	members []*Character
 	bag     []Item
 	gold    int
+
+	// pendingBuffs son los bonos persistentes ganados durante la exploración (Bloque 11: ej.
+	// Sigilo por el resultado "Nada", Buen Presagio por comprar en la tienda o al mercader).
+	// Se conceden a todo el party al iniciar el próximo combate (ver game.StartCombat) y la
+	// cola se vacía justo después — son de un solo uso, no se acumulan indefinidamente.
+	pendingBuffs []StatusEffect
 }
 
 // NewParty crea un party vacío, sin oro ni objetos.
@@ -162,4 +168,20 @@ func (p *Party) RemoveFromBag(index int) (Item, error) {
 	item := p.bag[index]
 	p.bag = append(p.bag[:index], p.bag[index+1:]...)
 	return item, nil
+}
+
+// Bonos persistentes de exploración (Bloque 11) — ver pendingBuffs arriba.
+
+// AddPendingBuff encola un bono persistente que se concederá a todo el party al iniciar el
+// próximo combate.
+func (p *Party) AddPendingBuff(se StatusEffect) {
+	p.pendingBuffs = append(p.pendingBuffs, se)
+}
+
+// ConsumePendingBuffs devuelve todos los bonos persistentes acumulados y vacía la cola. La
+// llama game.StartCombat exactamente una vez al iniciar cada combate.
+func (p *Party) ConsumePendingBuffs() []StatusEffect {
+	buffs := p.pendingBuffs
+	p.pendingBuffs = nil
+	return buffs
 }

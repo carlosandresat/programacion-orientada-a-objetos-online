@@ -22,6 +22,11 @@ const (
 	StatusDebuffSpeed           = "DebuffSpeed"           // Reduce la Velocidad temporalmente
 	StatusDamageOverTime        = "DamageOverTime"        // Daño repetido cada turno (quemadura, veneno)
 	StatusStun                  = "Stun"                  // Impide actuar durante el turno
+
+	// Bonos persistentes de exploración (Bloque 11, ver game/exploration.go): se acumulan en
+	// Party.pendingBuffs y se conceden a todo el party al iniciar el próximo combate.
+	StatusManaRegen        = "ManaRegen"        // Regenera Maná al inicio de cada turno propio ("Buen Presagio")
+	StatusFirstStrikeBonus = "FirstStrikeBonus" // Duplica el daño del próximo golpe ofensivo ("Sigilo")
 )
 
 // StatusEffect representa un efecto temporal aplicado sobre un Combatant (Character o Enemy)
