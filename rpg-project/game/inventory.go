@@ -102,6 +102,7 @@ func OpenInventory(party *models.Party) {
 				}
 			} else if selectedItem.IsWeapon() {
 				// Equipar Arma
+				printEquipmentComparison(member, selectedItem)
 				item, err := party.RemoveFromBag(itemIdx)
 				if err == nil {
 					displaced, errEquip := member.EquipWeapon(&item)
@@ -117,6 +118,7 @@ func OpenInventory(party *models.Party) {
 				}
 			} else if selectedItem.IsArmor() {
 				// Equipar Armadura
+				printEquipmentComparison(member, selectedItem)
 				item, err := party.RemoveFromBag(itemIdx)
 				if err == nil {
 					displaced, errEquip := member.EquipArmor(&item)
@@ -132,6 +134,7 @@ func OpenInventory(party *models.Party) {
 				}
 			} else if selectedItem.IsAccessory() {
 				// Equipar Accesorio (Bloque 10 — tercer slot de equipo)
+				printEquipmentComparison(member, selectedItem)
 				item, err := party.RemoveFromBag(itemIdx)
 				if err == nil {
 					displaced, errEquip := member.EquipAccessory(&item)
@@ -154,6 +157,50 @@ func OpenInventory(party *models.Party) {
 				fmt.Printf("🗑️ El party descartó [%s] de la mochila.\n", removed.Name())
 			}
 		}
+	}
+}
+
+// printEquipmentComparison muestra, antes de confirmar un nuevo equipo, cómo cambian las
+// estadísticas relevantes de ese slot (Bloque 13): "Espada Flamante: Atq. Físico 22 → 32".
+// Compara el valor efectivo actual del personaje contra el que tendría si equipara candidate,
+// sin llegar a equiparlo -- resta el aporte del ítem actual del slot y suma el del candidato,
+// reutilizando los getters efectivos ya existentes en vez de tocar el estado del personaje.
+func printEquipmentComparison(member *models.Character, candidate models.Item) {
+	switch candidate.Category() {
+	case models.CategoryWeapon:
+		currentValue := 0
+		if w := member.Weapon(); w != nil {
+			currentValue = w.ValueInt()
+		}
+		current := member.EffectivePhysicalAttack()
+		next := current - currentValue + candidate.ValueInt()
+		fmt.Printf(" 📊 %s: Atq. Físico %d → %d\n", candidate.Name(), current, next)
+
+	case models.CategoryArmor:
+		currentArmor := member.Armor()
+		currentPhysValue, currentMagicBonus := 0, 0
+		if currentArmor != nil {
+			currentPhysValue = currentArmor.ValueInt()
+			if currentArmor.EffectType() == models.EffectMagicDefense {
+				currentMagicBonus = currentArmor.EffectValue()
+			}
+		}
+		nextMagicBonus := 0
+		if candidate.EffectType() == models.EffectMagicDefense {
+			nextMagicBonus = candidate.EffectValue()
+		}
+		currentPhys := member.EffectivePhysicalDefense()
+		nextPhys := currentPhys - currentPhysValue + candidate.ValueInt()
+		currentMagic := member.EffectiveMagicDefense()
+		nextMagic := currentMagic - currentMagicBonus + nextMagicBonus
+		fmt.Printf(" 📊 %s: Def. Física %d → %d | Def. Mágica %d → %d\n", candidate.Name(), currentPhys, nextPhys, currentMagic, nextMagic)
+
+	case models.CategoryAccessory:
+		currentDesc := "Ninguno"
+		if a := member.Accessory(); a != nil {
+			currentDesc = a.Description()
+		}
+		fmt.Printf(" 📊 Accesorio actual: %s\n 📊 Accesorio nuevo:  %s\n", currentDesc, candidate.Description())
 	}
 }
 

@@ -11,11 +11,16 @@ package game
 // datos para un endpoint de la API web (ej. un "replay" del combate).
 
 // CombatEvent es un evento puntual de un combate: en qué turno ocurrió, quién lo
-// protagonizó y un mensaje corto que lo describe.
+// protagonizó y un mensaje corto que lo describe. Damage/Target/DealtByAlly solo se
+// completan para eventos de daño (Damage > 0, Bloque 13): alimentan el resumen de combate
+// que arma buildCombatSummary sin tener que volver a calcular nada del motor de combate.
 type CombatEvent struct {
-	Turn    int
-	Actor   string
-	Message string
+	Turn        int
+	Actor       string
+	Message     string
+	Damage      int    // 0 si el evento no representa daño infligido
+	Target      string // solo relevante cuando Damage > 0
+	DealtByAlly bool   // true si Actor es un aliado golpeando; false si un enemigo golpea a Target (aliado)
 }
 
 // CombatLogger recibe CombatEvent por su canal interno y los acumula, en orden, en su
@@ -53,6 +58,14 @@ func (cl *CombatLogger) consume() {
 // turno que recibe como parámetro, según va ocurriendo cada acción.
 func (cl *CombatLogger) Log(turn int, actor, message string) {
 	cl.events <- CombatEvent{Turn: turn, Actor: actor, Message: message}
+}
+
+// LogDamage envía un evento de daño (Bloque 13): además del mensaje, registra cuánto daño
+// se infligió, quién lo recibió y si quien lo infligió fue un aliado (dealtByAlly), para que
+// buildCombatSummary pueda sumar daño infligido/recibido por miembro del party y detectar el
+// mejor golpe del combate sin volver a tocar el motor de combate.
+func (cl *CombatLogger) LogDamage(turn int, actor, target string, damage int, dealtByAlly bool, message string) {
+	cl.events <- CombatEvent{Turn: turn, Actor: actor, Target: target, Damage: damage, DealtByAlly: dealtByAlly, Message: message}
 }
 
 // Close cierra el canal de eventos y espera a que la goroutine consumidora termine de

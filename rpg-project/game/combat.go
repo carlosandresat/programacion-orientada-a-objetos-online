@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"rpg-project/models"
 	"sort"
+	"strings"
 	"sync"
 )
 
@@ -65,13 +66,13 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 	// consumidora que los acumula en orden (ver game/combat_log.go). El defer usa una función
 	// literal para que el cierre y el resumen final corran sin importar por cuál de los tres
 	// finales de esta función se salga (huida, victoria o derrota).
+	turn := 1
+
 	logger := NewCombatLogger()
 	defer func() {
 		logger.Close()
-		fmt.Printf("🗒️  (Historial de combate: %d eventos registrados)\n", len(logger.History()))
+		fmt.Print(buildCombatSummary(turn, party.Members(), logger.History()))
 	}()
-
-	turn := 1
 
 	for !party.IsWiped() && anyAlive(enemies) {
 		fmt.Printf("\n--- RONDA %d ---\n", turn)
@@ -337,6 +338,43 @@ func printTriggerMessages(messages []string) {
 	}
 }
 
+// buildCombatSummary arma el resumen de combate mostrado al terminar (Bloque 13): turnos
+// totales, daño infligido y recibido por cada miembro del party, y el mejor golpe del
+// combate. Se alimenta enteramente del historial ya acumulado por el CombatLogger (Bloque
+// 12) -- no vuelve a tocar el motor de combate, solo suma los eventos de daño que
+// executePhysicalAttack, executeSpellAttack y enemyTurn ya registraron con LogDamage.
+func buildCombatSummary(totalTurns int, members []*models.Character, history []CombatEvent) string {
+	dealt := make(map[string]int, len(members))
+	received := make(map[string]int, len(members))
+	bestActor, bestTarget, bestDamage := "", "", 0
+
+	for _, evt := range history {
+		if evt.Damage <= 0 {
+			continue
+		}
+		if evt.DealtByAlly {
+			dealt[evt.Actor] += evt.Damage
+		} else {
+			received[evt.Target] += evt.Damage
+		}
+		if evt.Damage > bestDamage {
+			bestDamage = evt.Damage
+			bestActor = evt.Actor
+			bestTarget = evt.Target
+		}
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "\n📋 --- RESUMEN DE COMBATE (%d turno(s)) ---\n", totalTurns)
+	for _, m := range members {
+		fmt.Fprintf(&b, " - %-12s | 💥 Daño infligido: %-4d | 🩹 Daño recibido: %d\n", m.Name(), dealt[m.Name()], received[m.Name()])
+	}
+	if bestDamage > 0 {
+		fmt.Fprintf(&b, "🏆 Mejor golpe: %s → %s por %d de daño\n", bestActor, bestTarget, bestDamage)
+	}
+	return b.String()
+}
+
 // fireEnemyDefeatedTriggers dispara OnEnemyDefeated sobre el aliado que acaba de rematar a
 // target, si en efecto ya no tiene Vida. Se llama justo después de cada checkBossPhase
 // (Bloque 6), en los mismos puntos donde el motor ya sabe si el golpe fue letal.
@@ -523,12 +561,12 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 		var executed bool
 		switch choice {
 		case 1:
-			executed = executePhysicalAttack(ally, enemies, turn)
+			executed = executePhysicalAttack(ally, enemies, turn, logger)
 			if executed {
 				logger.Log(turn, ally.Name(), "Ataca cuerpo a cuerpo con su arma equipada")
 			}
 		case 2:
-			executed = executeSpellAttack(ally, enemies, turn)
+			executed = executeSpellAttack(ally, enemies, turn, logger)
 			if executed {
 				logger.Log(turn, ally.Name(), "Lanza un hechizo")
 			}
@@ -579,7 +617,7 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 }
 
 // executePhysicalAttack ejecuta el ataque físico de un aliado usando ApplyDamage polimórfico
-func executePhysicalAttack(attacker *models.Character, enemies []*models.Enemy, turn int) bool {
+func executePhysicalAttack(attacker *models.Character, enemies []*models.Enemy, turn int, logger *CombatLogger) bool {
 	target := selectTarget(enemies)
 	if target == nil {
 		return false
@@ -604,6 +642,7 @@ func executePhysicalAttack(attacker *models.Character, enemies []*models.Enemy, 
 	if elemMsg != "" {
 		fmt.Println("  ", elemMsg)
 	}
+	logger.LogDamage(turn, attacker.Name(), target.Name(), finalDamage, true, "Ataque físico")
 
 	printTriggerMessages(attacker.FireTriggers(models.OnPhysicalHit, &models.TriggerContext{Owner: attacker, Rival: target, Damage: finalDamage, Turn: turn}))
 
@@ -655,7 +694,7 @@ func applyWeaponEffect(attacker *models.Character, enemy *models.Enemy, weapon *
 }
 
 // executeSpellAttack permite seleccionar y lanzar un hechizo
-func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, turn int) bool {
+func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, turn int, logger *CombatLogger) bool {
 	spells := attacker.Spells()
 	if len(spells) == 0 {
 		fmt.Println("🚫 No conoces ningún hechizo.")
@@ -706,6 +745,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 			if elemMsg != "" {
 				fmt.Println("  ", elemMsg)
 			}
+			logger.LogDamage(turn, attacker.Name(), target.Name(), finalDamage, true, "Hechizo de daño")
 			checkBossPhase(target)
 			fireEnemyDefeatedTriggers(attacker, target, turn)
 		}
@@ -725,6 +765,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 			if elemMsg != "" {
 				fmt.Println("  ", elemMsg)
 			}
+			logger.LogDamage(turn, attacker.Name(), target.Name(), finalDamage, true, "Hechizo de drenaje")
 
 			healAmount := (finalDamage * selectedSpell.DrainPercent()) / 100
 			if healAmount > 0 {
@@ -791,6 +832,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
+		logger.LogDamage(turn, attacker.Name(), target.Name(), finalDamage, true, "Hechizo físico arriesgado")
 
 		selfDamage := (attacker.MaxHP() * selectedSpell.SelfHPPercent()) / 100
 		attacker.TakeDamage(selfDamage)
@@ -813,6 +855,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
+		logger.LogDamage(turn, attacker.Name(), target.Name(), finalDamage, true, "Hechizo mágico arriesgado")
 
 		// La Def. Mágica propia queda en 0 durante selectedSpell.Duration() turnos: la
 		// magnitud es grande a propósito para garantizar el piso de 0 sin importar la
@@ -848,6 +891,7 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 			if elemMsg != "" {
 				fmt.Println("  ", elemMsg)
 			}
+			logger.LogDamage(turn, attacker.Name(), target.Name(), finalDamage, true, "Hechizo de apuesta")
 			checkBossPhase(target)
 			fireEnemyDefeatedTriggers(attacker, target, turn)
 		} else {
@@ -1002,6 +1046,7 @@ func executeSwapWeapon(attacker *models.Character, party *models.Party) bool {
 	}
 
 	realIdx := weapons[choice-1]
+	printEquipmentComparison(attacker, bag[realIdx])
 	item, err := party.RemoveFromBag(realIdx)
 	if err != nil {
 		return false
@@ -1050,6 +1095,7 @@ func executeSwapArmor(attacker *models.Character, party *models.Party) bool {
 	}
 
 	realIdx := armors[choice-1]
+	printEquipmentComparison(attacker, bag[realIdx])
 	item, err := party.RemoveFromBag(realIdx)
 	if err != nil {
 		return false
@@ -1093,6 +1139,7 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant, allies []*mode
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
+		logger.LogDamage(turn, attacker.Name(), defender.Name(), finalDamage, false, "Ataque físico enemigo")
 		fireDamageTakenTriggers(defender, attacker, finalDamage, models.MoveKindPhysical, turn)
 
 	case models.MoveKindMagic:
@@ -1102,6 +1149,7 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant, allies []*mode
 		if elemMsg != "" {
 			fmt.Println("  ", elemMsg)
 		}
+		logger.LogDamage(turn, attacker.Name(), defender.Name(), finalDamage, false, "Ataque mágico enemigo")
 		fireDamageTakenTriggers(defender, attacker, finalDamage, models.MoveKindMagic, turn)
 
 	case models.MoveKindBuff:
