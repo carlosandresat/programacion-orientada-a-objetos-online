@@ -566,7 +566,7 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 				logger.Log(turn, ally.Name(), "Ataca cuerpo a cuerpo con su arma equipada")
 			}
 		case 2:
-			executed = executeSpellAttack(ally, enemies, turn, logger)
+			executed = executeSpellAttack(ally, party, enemies, turn, logger)
 			if executed {
 				logger.Log(turn, ally.Name(), "Lanza un hechizo")
 			}
@@ -693,8 +693,11 @@ func applyWeaponEffect(attacker *models.Character, enemy *models.Enemy, weapon *
 	}
 }
 
-// executeSpellAttack permite seleccionar y lanzar un hechizo
-func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, turn int, logger *CombatLogger) bool {
+// executeSpellAttack permite seleccionar y lanzar un hechizo.
+// Recibe el party porque los hechizos de Curación y de Buff se lanzan sobre un ALIADO
+// elegido, no forzosamente sobre quien los lanza: el Mago Blanco existe para curar a sus
+// compañeros, no a sí mismo.
+func executeSpellAttack(attacker *models.Character, party *models.Party, enemies []*models.Enemy, turn int, logger *CombatLogger) bool {
 	spells := attacker.Spells()
 	if len(spells) == 0 {
 		fmt.Println("🚫 No conoces ningún hechizo.")
@@ -777,14 +780,41 @@ func executeSpellAttack(attacker *models.Character, enemies []*models.Enemy, tur
 		}
 
 	case models.SpellHeal:
-		healAmount := selectedSpell.Power() + attacker.EffectiveMagicAttack()
-		attacker.Heal(healAmount)
-		fmt.Printf("✨ ¡%s lanza %s y restaura %d puntos de Vida!\n", attacker.Name(), selectedSpell.Name(), healAmount)
+		targets, multiplier := spellAllyTargets(party, selectedSpell)
+		if targets == nil {
+			attacker.RestoreMP(selectedSpell.MPCost()) // se cancela el hechizo, se devuelve el maná
+			return false
+		}
+		for _, target := range targets {
+			healAmount := int(float64(selectedSpell.Power()+attacker.EffectiveMagicAttack()) * multiplier)
+			target.Heal(healAmount)
+			if target == attacker {
+				fmt.Printf("✨ ¡%s lanza %s y restaura %d puntos de su propia Vida!\n", attacker.Name(), selectedSpell.Name(), healAmount)
+			} else {
+				fmt.Printf("✨ ¡%s lanza %s sobre %s y le restaura %d puntos de Vida!\n", attacker.Name(), selectedSpell.Name(), target.Name(), healAmount)
+			}
+			logger.Log(turn, attacker.Name(), fmt.Sprintf("Cura a %s con %s (+%d Vida)", target.Name(), selectedSpell.Name(), healAmount))
+		}
 
 	case models.SpellBuff:
+		targets, multiplier := spellAllyTargets(party, selectedSpell)
+		if targets == nil {
+			attacker.RestoreMP(selectedSpell.MPCost())
+			return false
+		}
+		magnitude := int(float64(selectedSpell.Power()) * multiplier)
+		// Talento "Llama Persistente" (Bloque 7): extiende la duración de los efectos que
+		// este personaje aplica, tanto sobre sí mismo como sobre sus aliados.
 		duration := selectedSpell.Duration() + attacker.StatusDurationBonus()
-		attacker.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), selectedSpell.StatusKind(), selectedSpell.Element(), selectedSpell.Power(), duration))
-		fmt.Printf("💪 ¡%s lanza %s! Gana un efecto (+%d) durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), selectedSpell.Power(), duration)
+		for _, target := range targets {
+			target.AddStatusEffect(models.NewStatusEffect(selectedSpell.Name(), selectedSpell.StatusKind(), selectedSpell.Element(), magnitude, duration))
+			if target == attacker {
+				fmt.Printf("💪 ¡%s lanza %s! Gana un efecto (+%d) durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), magnitude, duration)
+			} else {
+				fmt.Printf("💪 ¡%s lanza %s sobre %s! Gana un efecto (+%d) durante %d turnos.\n", attacker.Name(), selectedSpell.Name(), target.Name(), magnitude, duration)
+			}
+			logger.Log(turn, attacker.Name(), fmt.Sprintf("Refuerza a %s con %s (+%d por %d turnos)", target.Name(), selectedSpell.Name(), magnitude, duration))
+		}
 
 	case models.SpellDebuff:
 		targets, multiplier := spellTargets(enemies, selectedSpell)
@@ -922,6 +952,27 @@ func spellTargets(enemies []*models.Enemy, spell models.Spell) ([]*models.Enemy,
 		return nil, 0
 	}
 	return []*models.Enemy{target}, 1.0
+}
+
+// spellAllyTargets es el equivalente de spellTargets para los hechizos que se lanzan sobre
+// el propio party (Curación y Buff): si el hechizo tiene el flag de Área alcanza a todos los
+// aliados vivos a ~60% de potencia sin preguntar; si no, pide elegir a un aliado concreto a
+// potencia completa. Retorna nil si no queda objetivo válido o si el jugador cancela, y en
+// ese caso el llamador debe devolver el Maná gastado.
+func spellAllyTargets(party *models.Party, spell models.Spell) ([]*models.Character, float64) {
+	if spell.TargetsAll() {
+		targets := party.AliveMembers()
+		if len(targets) == 0 {
+			return nil, 0
+		}
+		return targets, 0.6
+	}
+
+	target := selectAllyTarget(party)
+	if target == nil {
+		return nil, 0
+	}
+	return []*models.Character{target}, 1.0
 }
 
 // executeInspect es la habilidad exclusiva de Mago Blanco y Paladín (Bloque 5): consume el
