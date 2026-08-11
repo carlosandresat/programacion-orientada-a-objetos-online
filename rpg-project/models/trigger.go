@@ -193,3 +193,34 @@ func harvestTrigger(name string, tier TalentTier, mpAmount int) CombatTrigger {
 		return fmt.Sprintf("💀 ¡%s! %s recupera %d de Maná tras derrotar a %s.", name, ctx.Owner.Name(), mpAmount, ctx.Rival.Name())
 	})
 }
+
+// triggerFromTalent centraliza qué builder de disparador corresponde a cada talento-truco,
+// a partir de la opción ya resuelta (nombre, tier y magnitud). Se usa en dos momentos:
+// cuando Character.ApplyTalent concede el disparador por primera vez, y cuando
+// Character.RebuildTriggersFromTalents lo reconstruye tras cargar una partida guardada.
+//
+// SERIALIZACIÓN EJEMPLO: este es el motivo por el que existe esta función. CombatTrigger
+// tiene un campo Effect func(ctx *TriggerContext) string (arriba) -- un valor función, con
+// un closure que además captura variables (name, tier, magnitude...). encoding/json no
+// sabe serializar funciones (da error "json: unsupported type"), así que un CombatTrigger
+// jamás se guarda directamente. En su lugar, models/savegame.go guarda el historial de
+// TalentOption ya elegidos (son 5 campos planos: Kind, Tier, Name, Description, Magnitude,
+// todos serializables) y, al cargar, se vuelve a llamar a esta función para reconstruir
+// cada CombatTrigger desde cero -- mismo comportamiento, sin haber guardado ni un solo func.
+//
+// Retorna ok=false para los talentos que no generan un disparador (los numéricos, y los
+// pasivos como Llama Persistente/Botín Afortunado que suman directo a un campo de Character).
+func triggerFromTalent(option TalentOption) (CombatTrigger, bool) {
+	switch option.Kind {
+	case TalentOpportunistStrike:
+		return opportunisticStrikeTrigger(option.Name, option.Tier, option.Magnitude), true
+	case TalentCounterattack:
+		return counterattackTrigger(option.Name, option.Tier, option.Magnitude), true
+	case TalentSecondWind:
+		return secondWindTrigger(option.Name, option.Magnitude), true
+	case TalentHarvest:
+		return harvestTrigger(option.Name, option.Tier, option.Magnitude), true
+	default:
+		return CombatTrigger{}, false
+	}
+}

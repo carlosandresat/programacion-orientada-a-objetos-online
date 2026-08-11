@@ -33,7 +33,8 @@ type Character struct {
 
 	triggers []CombatTrigger // Disparadores de combate (Bloque 6, ver models/trigger.go)
 
-	pendingTalentPoints int // Talentos pendientes por elegir (Ampliación Pre-Semana 7)
+	pendingTalentPoints int            // Talentos pendientes por elegir (Ampliación Pre-Semana 7)
+	appliedTalents      []TalentOption // Historial de talentos elegidos, ver ApplyTalent
 
 	bloodthirstPercent int // Robavida permanente en ataques físicos, talento "Sed de Sangre" (%)
 	fleetFootedPercent int // Bonus permanente a la probabilidad de huir, talento "Pies Ligeros" (%)
@@ -430,26 +431,49 @@ func (c *Character) ApplyTalent(option TalentOption) error {
 		c.fleetFootedPercent += option.Magnitude
 
 	// Talentos-truco (Bloque 7): los que reaccionan a un evento puntual se resuelven
-	// añadiendo un CombatTrigger nuevo (ver builders en trigger.go); los que no, sumando
-	// directo a su campo pasivo, igual que Sed de Sangre/Pies Ligeros arriba.
-	case TalentOpportunistStrike:
-		c.AddTrigger(opportunisticStrikeTrigger(option.Name, option.Tier, option.Magnitude))
-	case TalentCounterattack:
-		c.AddTrigger(counterattackTrigger(option.Name, option.Tier, option.Magnitude))
+	// añadiendo un CombatTrigger nuevo vía triggerFromTalent (trigger.go), que centraliza
+	// qué builder corresponde a cada talento -- la misma función se usa para reconstruir
+	// estos disparadores al cargar una partida guardada, ver RebuildTriggersFromTalents más
+	// abajo. Los talentos-truco que no reaccionan a un evento puntual suman directo a su
+	// campo pasivo, igual que Sed de Sangre/Pies Ligeros arriba.
+	case TalentOpportunistStrike, TalentCounterattack, TalentSecondWind, TalentHarvest:
+		if trigger, ok := triggerFromTalent(option); ok {
+			c.AddTrigger(trigger)
+		}
 	case TalentLingeringFlame:
 		c.statusDurationBonus += option.Magnitude
-	case TalentSecondWind:
-		c.AddTrigger(secondWindTrigger(option.Name, option.Magnitude))
-	case TalentHarvest:
-		c.AddTrigger(harvestTrigger(option.Name, option.Tier, option.Magnitude))
 	case TalentLuckyLoot:
 		c.goldBonusPercent += option.Magnitude
 	default:
 		return errors.New("talento inválido")
 	}
 
+	// Se registra la elección completa (incluidos los talentos numéricos, cuyo efecto ya
+	// quedó sumado a las stats base de arriba) para poder reconstruir los CombatTrigger tras
+	// cargar una partida guardada: CombatTrigger.Effect es una función y las funciones no
+	// se pueden serializar (ver models/savegame.go y RebuildTriggersFromTalents).
+	c.appliedTalents = append(c.appliedTalents, option)
 	c.pendingTalentPoints--
 	return nil
+}
+
+// AppliedTalents devuelve el historial completo de talentos elegidos por este personaje.
+func (c *Character) AppliedTalents() []TalentOption {
+	return c.appliedTalents
+}
+
+// RebuildTriggersFromTalents reconstruye los CombatTrigger de los talentos-truco ya
+// elegidos, a partir del historial en appliedTalents. Se usa al cargar una partida
+// guardada en vez de volver a llamar a ApplyTalent (que ya no está disponible: sumaría las
+// stats numéricas por segunda vez). Los talentos puramente numéricos no generan ningún
+// trigger -- su efecto ya vive en las stats base que sí se guardaron y restauraron tal
+// cual -- así que se ignoran aquí sin error.
+func (c *Character) RebuildTriggersFromTalents() {
+	for _, option := range c.appliedTalents {
+		if trigger, ok := triggerFromTalent(option); ok {
+			c.AddTrigger(trigger)
+		}
+	}
 }
 
 // Misiones (Ampliación Pre-Semana 7)
