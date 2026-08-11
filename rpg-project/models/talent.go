@@ -141,11 +141,11 @@ func (d talentDefinition) describe(tier TalentTier) string {
 
 // TalentOption es una de las 3 alternativas ofrecidas al subir de nivel
 type TalentOption struct {
-	Kind        TalentKind
-	Tier        TalentTier
-	Name        string // ej. "Fuerza Bruta++"
-	Description string
-	Magnitude   int
+	Kind        TalentKind `json:"kind"`
+	Tier        TalentTier `json:"tier"`
+	Name        string     `json:"name"` // ej. "Fuerza Bruta++"
+	Description string     `json:"description"`
+	Magnitude   int        `json:"magnitude"`
 }
 
 // rollTier decide el tier de una opción cuando el nivel no fuerza uno:
