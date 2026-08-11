@@ -26,6 +26,22 @@
 **Orden de ejecución:** estrictamente 1 → 2 → 3 → … → 13. Cada bloque asume que los
 anteriores ya están commiteados en `master`.
 
+## Post-Bloque 13: correcciones y adelanto de Semana 8
+
+Con los 13 bloques cerrados, tras una partida de prueba se hicieron dos añadidos fuera de
+la numeración de bloques (útil saberlo si te piden seguir extendiendo el juego):
+
+- **Fix:** los hechizos `SpellHeal`/`SpellBuff` se auto-lanzaban siempre sobre quien los
+  lanzaba; ahora `executeSpellAttack` recibe `*models.Party` y usa `selectAllyTarget`/
+  `spellAllyTargets` (`game/combat.go`) para poder curar o reforzar a cualquier aliado.
+- **Guardado/carga local**, adelanto de la Semana 8 (Serialización): `models/savegame.go`
+  (DTOs + conversiones, marcado `SERIALIZACIÓN EJEMPLO`) y `game/savefile.go` (3 ranuras en
+  `saves/slot{1,2,3}.json`, menús de guardar/cargar). `main.go` ahora arranca con
+  "Nueva Partida / Cargar Partida" y el menú principal tiene las opciones 8 y 9
+  correspondientes (Salir pasó a la 10). `Character.appliedTalents` (nuevo campo) registra
+  el historial de talentos elegidos para poder reconstruir los `CombatTrigger` al cargar,
+  ya que `CombatTrigger.Effect` es una función y no se puede serializar.
+
 ---
 
 ## Objetivo del proyecto
