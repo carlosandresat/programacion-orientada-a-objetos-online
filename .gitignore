@@ -10,3 +10,6 @@
 # Go build artifacts
 bin/
 dist/
+
+# Partidas guardadas (rpg-project/game/savefile.go)
+saves/

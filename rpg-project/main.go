@@ -11,10 +11,9 @@ func main() {
 	printBanner()
 
 	// Roster: todos los personajes creados por el jugador. Party: hasta 4 de ellos,
-	// activos en la partida (Bloque 3).
-	roster := models.NewRoster()
-	party := models.NewParty()
-	setupInitialParty(roster, party)
+	// activos en la partida (Bloque 3). startupMenu decide si arrancan vacíos (Nueva
+	// Partida, crea personajes) o reconstruidos desde una ranura guardada (Cargar Partida).
+	roster, party := startupMenu()
 
 	fmt.Println("\n=======================================================")
 	fmt.Println("🎉 ¡Bienvenidos a la aventura, aventureros!")
@@ -71,14 +70,60 @@ func main() {
 			manageRosterAndParty(roster, party)
 
 		case 8:
+			// Guardar Partida (SERIALIZACIÓN EJEMPLO — ver game/savefile.go)
+			game.ShowSaveMenu(roster, party)
+
+		case 9:
+			// Cargar Partida: si tiene éxito, reemplaza el roster y el party activos por
+			// los reconstruidos desde el archivo.
+			if loadedRoster, loadedParty, ok := game.ShowLoadMenu(); ok {
+				roster = loadedRoster
+				party = loadedParty
+				fmt.Println("\n=======================================================")
+				fmt.Println("🎉 ¡Bienvenidos de vuelta, aventureros!")
+				printPartyRoster(party)
+				fmt.Println("=======================================================")
+			}
+
+		case 10:
 			// Salir
 			fmt.Println("\n👋 ¡Gracias por jugar GoQuest! Hasta la próxima aventura.")
 			return
 
 		default:
-			fmt.Println("❌ Opción no válida. Elige una opción entre 1 y 8.")
+			fmt.Println("❌ Opción no válida. Elige una opción entre 1 y 10.")
 		}
 	}
+}
+
+// startupMenu decide cómo arranca la partida: crear personajes desde cero (Nueva Partida,
+// el único flujo que existía antes del sistema de guardado) o reconstruir el roster/party
+// desde una ranura ya guardada (Cargar Partida). Si la carga falla o se cancela, cae de
+// vuelta al flujo de partida nueva en vez de dejar al jugador sin roster.
+func startupMenu() (*models.Roster, *models.Party) {
+	fmt.Println("\n=======================================================")
+	fmt.Println("1. 🆕 Nueva Partida")
+	fmt.Println("2. 📂 Cargar Partida")
+	fmt.Println("=======================================================")
+	fmt.Print("Elige una opción (1-2): ")
+
+	var choice int
+	_, err := fmt.Scan(&choice)
+	if err != nil {
+		choice = 1
+	}
+
+	if choice == 2 {
+		if loadedRoster, loadedParty, ok := game.ShowLoadMenu(); ok {
+			return loadedRoster, loadedParty
+		}
+		fmt.Println("No se cargó ninguna partida — empezando una nueva.")
+	}
+
+	roster := models.NewRoster()
+	party := models.NewParty()
+	setupInitialParty(roster, party)
+	return roster, party
 }
 
 func printBanner() {
@@ -103,9 +148,11 @@ func printMainMenu() {
 	fmt.Println("5. 📊 Ver Estadísticas del Party")
 	fmt.Println("6. 📜 Ver Misiones")
 	fmt.Println("7. 🧑‍🤝‍🧑 Gestionar Roster y Party")
-	fmt.Println("8. 🚪 Salir del Juego")
+	fmt.Println("8. 💾 Guardar Partida")
+	fmt.Println("9. 📂 Cargar Partida")
+	fmt.Println("10. 🚪 Salir del Juego")
 	fmt.Println("-------------------------------------------------------")
-	fmt.Print("Elige una opción (1-8): ")
+	fmt.Print("Elige una opción (1-10): ")
 }
 
 // printPartyStats muestra la ficha de estado completa de cada miembro del party activo,
