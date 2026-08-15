@@ -597,21 +597,25 @@ func (c *Character) CanInspect() bool {
 
 // GainXP suma experiencia y gestiona el aumento de nivel (Level Up). Un personaje caído no
 // gana experiencia (Bloque B, Semana 8): subir de nivel curaba por completo, lo que
-// premiaba la muerte con una resurrección accidental.
-func (c *Character) GainXP(amount int) bool {
+// premiaba la muerte con una resurrección accidental. Retorna, además de si subió de nivel,
+// los mensajes de hechizo aprendido que antes imprimía levelUp directamente (Bloque D,
+// Semana 8: models no puede imprimir -- el motor de combate los recoge como eventos y el
+// cliente consola los muestra).
+func (c *Character) GainXP(amount int) (leveledUp bool, messages []string) {
 	if !c.IsAlive() {
-		return false
+		return false, nil
 	}
 	c.xp += amount
-	leveledUp := false
 	for c.xp >= c.xpToNext {
-		c.levelUp()
+		messages = append(messages, c.levelUp()...)
 		leveledUp = true
 	}
-	return leveledUp
+	return leveledUp, messages
 }
 
-func (c *Character) levelUp() {
+// levelUp sube un nivel y retorna un mensaje por cada hechizo nuevo aprendido en ese nivel
+// (antes los imprimía directamente -- ver la nota en GainXP, Bloque D).
+func (c *Character) levelUp() []string {
 	c.level++
 	c.xp -= c.xpToNext
 	c.xpToNext = int(float64(c.xpToNext) * 1.5)
@@ -629,10 +633,12 @@ func (c *Character) levelUp() {
 	// Aprendizaje de hechizos por nivel (Bloque 4): resuelve el hueco histórico de que
 	// el arsenal mágico nunca crecía tras la creación del personaje. Cada clase tiene su
 	// propia progresión en models.SpellBook.
+	messages := make([]string, 0)
 	for _, spell := range LearnSpellsForLevel(c.class, c.level) {
 		c.LearnSpell(spell)
-		fmt.Printf("📖 ¡%s aprendió el hechizo [%s]!\n", c.name, spell.Name())
+		messages = append(messages, fmt.Sprintf("📖 ¡%s aprendió el hechizo [%s]!", c.name, spell.Name()))
 	}
+	return messages
 }
 
 // StatusString devuelve un resumen detallado del personaje

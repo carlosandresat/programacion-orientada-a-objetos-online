@@ -1,19 +1,22 @@
-package game
+package models
 
 // ==================================================
 // LOG DE EVENTOS DE COMBATE POR CANAL (Bloque 12 — Concurrencia, Semana 7)
 // ==================================================
-// CONCURRENCIA EJEMPLO: patrón productor/consumidor clásico. StartCombat (el productor)
-// envía un CombatEvent por cada acción relevante del turno; una goroutine dedicada (el
-// consumidor, arrancada por NewCombatLogger) los recibe por el canal y los acumula en orden
-// en `history`, sin que el resto del motor de combate tenga que esperar a que se procesen.
-// El historial estructurado que resulta queda reutilizable en la Semana 8 como fuente de
-// datos para un endpoint de la API web (ej. un "replay" del combate).
+// CONCURRENCIA EJEMPLO: patrón productor/consumidor clásico. AdvanceCombat (el productor,
+// ver models/combat_state.go) envía un CombatEvent por cada acción relevante que resuelve en
+// una sola llamada; una goroutine dedicada (el consumidor, arrancada por NewCombatLogger) los
+// recibe por el canal y los acumula en orden en `history`, sin que el resto del motor de
+// combate tenga que esperar a que se procesen. Hasta el Bloque D este logger vivía en
+// game/combat_log.go y lo llenaba game.StartCombat directamente; ahora vive en models porque
+// el motor de combate (AdvanceCombat) no puede depender del paquete game (sería el sentido
+// contrario de la dependencia), y cada llamada a AdvanceCombat abre y cierra su propio logger
+// -- el equivalente, en este nuevo diseño, a lo que antes era "un combate completo".
 
-// CombatEvent es un evento puntual de un combate: en qué turno ocurrió, quién lo
+// CombatEvent es un evento puntual de un combate: en qué acción ocurrió, quién lo
 // protagonizó y un mensaje corto que lo describe. Damage/Target/DealtByAlly solo se
 // completan para eventos de daño (Damage > 0, Bloque 13): alimentan el resumen de combate
-// que arma buildCombatSummary sin tener que volver a calcular nada del motor de combate.
+// que arma game.buildCombatSummary sin tener que volver a calcular nada del motor de combate.
 type CombatEvent struct {
 	Turn        int
 	Actor       string
@@ -24,8 +27,9 @@ type CombatEvent struct {
 }
 
 // CombatLogger recibe CombatEvent por su canal interno y los acumula, en orden, en su
-// propia goroutine. Se crea uno nuevo por combate (ver StartCombat) y se cierra con
-// Close() al terminar, sin importar cómo haya terminado (huida, victoria o derrota).
+// propia goroutine. AdvanceCombat crea uno nuevo en cada llamada y lo cierra con Close()
+// antes de devolver el control, sin importar en qué punto se detuvo (turno resuelto,
+// combate terminado o a la espera de la próxima decisión humana).
 type CombatLogger struct {
 	events  chan CombatEvent
 	done    chan struct{}
@@ -33,8 +37,8 @@ type CombatLogger struct {
 }
 
 // NewCombatLogger arranca la goroutine consumidora y devuelve el logger listo para recibir
-// eventos por Log(). El canal va con buffer para que el productor (el bucle de combate) no
-// tenga que esperar al consumidor en cada evento individual.
+// eventos por Send(). El canal va con buffer para que el productor (AdvanceCombat) no tenga
+// que esperar al consumidor en cada evento individual.
 func NewCombatLogger() *CombatLogger {
 	cl := &CombatLogger{
 		events: make(chan CombatEvent, 16),
@@ -54,18 +58,10 @@ func (cl *CombatLogger) consume() {
 	close(cl.done)
 }
 
-// Log envía un evento al canal (lado productor). Lo llama StartCombat, y las funciones de
-// turno que recibe como parámetro, según va ocurriendo cada acción.
-func (cl *CombatLogger) Log(turn int, actor, message string) {
-	cl.events <- CombatEvent{Turn: turn, Actor: actor, Message: message}
-}
-
-// LogDamage envía un evento de daño (Bloque 13): además del mensaje, registra cuánto daño
-// se infligió, quién lo recibió y si quien lo infligió fue un aliado (dealtByAlly), para que
-// buildCombatSummary pueda sumar daño infligido/recibido por miembro del party y detectar el
-// mejor golpe del combate sin volver a tocar el motor de combate.
-func (cl *CombatLogger) LogDamage(turn int, actor, target string, damage int, dealtByAlly bool, message string) {
-	cl.events <- CombatEvent{Turn: turn, Actor: actor, Target: target, Damage: damage, DealtByAlly: dealtByAlly, Message: message}
+// Send envía un evento ya armado al canal (lado productor). Lo llama AdvanceCombat y las
+// funciones Resolve* que invoca, según va ocurriendo cada acción.
+func (cl *CombatLogger) Send(evt CombatEvent) {
+	cl.events <- evt
 }
 
 // Close cierra el canal de eventos y espera a que la goroutine consumidora termine de
