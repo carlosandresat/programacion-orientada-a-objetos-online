@@ -43,7 +43,7 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 		fmt.Printf("⚔️  ¡UNA OLEADA DE %d ENEMIGOS APARECE!  ⚔️\n", len(enemies))
 	}
 	for _, e := range enemies {
-		fmt.Printf("¡Se enfrentan a: %s!\n", e.StatusString())
+		fmt.Printf("¡Se enfrentan a: %s!\n", enemyEncounterLine(e, party.Bestiary()))
 	}
 	fmt.Println("=======================================================")
 
@@ -187,17 +187,31 @@ func buildInitiativeOrder(party *models.Party, enemies []*models.Enemy) []initia
 	return actors
 }
 
-// printInitiativeOrder muestra el orden de turnos calculado para la ronda, para que quede
-// claro que la Velocidad es quien decide quién actúa primero (Bloque 3).
+// printInitiativeOrder muestra el orden de turnos calculado para la ronda -- el orden ya
+// deja claro quién es más veloz sin hace falta imprimir la Velocidad exacta de cada
+// enemigo (Bloque A, Semana 8: esa cifra ahora solo se revela Inspeccionando).
 func printInitiativeOrder(order []initiativeActor) {
 	fmt.Print("🎲 Orden de turnos: ")
 	for idx, actor := range order {
 		if idx > 0 {
 			fmt.Print(" → ")
 		}
-		fmt.Printf("%s (Vel %d)", actor.combatant().Name(), actor.combatant().Speed())
+		fmt.Print(actor.combatant().Name())
 	}
 	fmt.Println()
+}
+
+// enemyEncounterLine arma la línea que anuncia a un enemigo al iniciar el combate (Bloque
+// A, Semana 8): si el party ya lo tiene registrado en el Bestiario (lo inspeccionó antes),
+// se le regala su ficha completa -- ya se la ganó, no hace falta volver a Inspeccionar. Si
+// no, solo se revelan nombre y elemento; el resto queda como incógnita hasta Inspeccionar
+// (la barra de Vida se sigue mostrando aparte, en printEnemyGroup/PrintCombatStatus).
+func enemyEncounterLine(e *models.Enemy, bestiary *models.Bestiary) string {
+	if bestiary != nil && bestiary.IsKnown(e.Name()) {
+		return e.StatusString()
+	}
+	return fmt.Sprintf("%s [%s] | ATK Fís: ??? | ATK Mág: ??? | DEF Fís: ??? | DEF Mág: ??? | VEL: ???",
+		e.Name(), e.Element())
 }
 
 // printPartyGroup muestra el estado de todos los miembros vivos del party
@@ -601,7 +615,7 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 			executed = true
 		case 7:
 			if ally.CanInspect() {
-				executed = executeInspect(enemies)
+				executed = executeInspect(enemies, party.Bestiary())
 				if executed {
 					logger.Log(turn, ally.Name(), "Inspecciona a un enemigo")
 				}
@@ -979,13 +993,18 @@ func spellAllyTargets(party *models.Party, spell models.Spell) ([]*models.Charac
 // turno y revela toda la información táctica del enemigo elegido -- elemento, debilidades
 // elementales, moveset completo y estadísticas -- como recompensa a quien estudia el juego,
 // no como castigo a quien no lo hace.
-func executeInspect(enemies []*models.Enemy) bool {
+func executeInspect(enemies []*models.Enemy, bestiary *models.Bestiary) bool {
 	target := selectTarget(enemies)
 	if target == nil {
 		return false
 	}
 
 	fmt.Printf("\n🔍 --- INSPECCIÓN: %s ---\n", target.Name())
+	if bestiary.Record(target) {
+		fmt.Println("📖 ¡Nueva ficha añadida al Bestiario!")
+	} else {
+		fmt.Println("📖 Ya tenías registrada la ficha de este enemigo en el Bestiario -- no hay nada nuevo que aprender.")
+	}
 	fmt.Printf("Elemento: %s\n", target.Element())
 
 	weaknesses := models.GetWeaknesses(target.Element())
