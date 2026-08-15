@@ -288,11 +288,14 @@ func AdvanceCombat(state *CombatState, action *CombatAction) []CombatEvent {
 		if result.Success {
 			state.Turn = nil
 			state.ct[ally] -= result.Cost
-			state.ActionCount++
 			if result.Fled {
+				// La huida exitosa no cuenta como acción del resumen final (igual que
+				// antes de D): actionCount se queda como estaba, aunque el evento se
+				// etiqueta con el número que le habría tocado de haber continuado.
 				state.Outcome = CombatFled
-				logger.Send(CombatEvent{Turn: state.ActionCount, Actor: ally.Name(), Message: "🏃💨 ¡El party logra huir del combate!"})
+				logger.Send(CombatEvent{Turn: state.ActionCount + 1, Actor: ally.Name(), Message: "🏃💨 ¡El party logra huir del combate!"})
 			} else {
+				state.ActionCount++
 				finishTurn(state, logger)
 			}
 		}
