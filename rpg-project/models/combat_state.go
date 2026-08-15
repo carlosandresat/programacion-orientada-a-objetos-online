@@ -235,8 +235,16 @@ func advanceToNextActor(ct map[Combatant]int, actors []initiativeActor) initiati
 // combatiente gasta el costo de un ataque físico estándar; es una aproximación deliberada,
 // ya que el costo real de la próxima acción de un aliado depende de una elección que el
 // jugador todavía no ha hecho.
-func (s *CombatState) PreviewUpcomingTurns(count int) []string {
+//
+// current es el combatiente cuyo turno se está resolviendo ahora mismo: advanceToNextActor
+// ya subió su CT real por encima del umbral para seleccionarlo (ver el bucle de
+// AdvanceCombat), así que el snapshot clonado de s.ct lo hereda todavía "listo". Sin
+// descontarle aquí el costo de su turno actual, la simulación lo devuelve de inmediato como
+// su propio próximo turno -- descontárselo primero reproduce el mismo efecto que tendrá
+// gastar su CT real en cuanto termine de actuar.
+func (s *CombatState) PreviewUpcomingTurns(current Combatant, count int) []string {
 	snapshot := cloneCT(s.ct)
+	snapshot[current] -= CTCostPhysicalAttack
 	actors := s.actors()
 	names := make([]string, 0, count)
 	for i := 0; i < count; i++ {
@@ -295,7 +303,7 @@ func AdvanceCombat(state *CombatState, action *CombatAction) []CombatEvent {
 		actor := advanceToNextActor(state.ct, actors)
 		c := actor.combatant()
 
-		logger.Send(CombatEvent{Message: "🎲 Próximos turnos: " + strings.Join(state.PreviewUpcomingTurns(8), " → ")})
+		logger.Send(CombatEvent{Message: "🎲 Próximos turnos: " + strings.Join(state.PreviewUpcomingTurns(c, 8), " → ")})
 
 		stunned := c.HasStatus(StatusStun)
 		for _, msg := range c.TickStatusEffects() {
