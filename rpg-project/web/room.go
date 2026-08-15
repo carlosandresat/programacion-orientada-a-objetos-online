@@ -307,6 +307,18 @@ type EnemyView struct {
 	Stats   *models.EnemyDTO `json:"stats,omitempty"`
 }
 
+// BagItemView describe un objeto de la mochila compartida del party para /api/state (Bloque
+// F): el frontend necesita conocer el contenido de la mochila para construir las acciones
+// "usar objeto" / "cambiar arma" / "cambiar armadura" (ItemIndex se refiere a esta misma
+// lista), igual que ya puede ver los hechizos de cada aliado a través de CharacterDTO.Spells.
+type BagItemView struct {
+	Index      int    `json:"index"`
+	Name       string `json:"name"`
+	Category   string `json:"category"`
+	EffectType string `json:"effectType"`
+	Element    string `json:"element"`
+}
+
 // RoomStateView es la respuesta completa de GET /api/state: "estado completo + número de
 // versión" tal como lo pide la tabla de endpoints del roadmap. No hay entrega incremental por
 // diseño -- el polling a ~1s de un juego por turnos no lo necesita (ver "Decisiones ya
@@ -320,9 +332,11 @@ type RoomStateView struct {
 	ActionCount     int                   `json:"actionCount,omitempty"`
 	Outcome         string                `json:"outcome,omitempty"`
 	Turn            string                `json:"turn,omitempty"`
+	TurnOrder       []string              `json:"turnOrder,omitempty"`
 	YourTurn        bool                  `json:"yourTurn"`
 	Party           []models.CharacterDTO `json:"party,omitempty"`
 	Enemies         []EnemyView           `json:"enemies,omitempty"`
+	Bag             []BagItemView         `json:"bag,omitempty"`
 	Log             []models.CombatEvent  `json:"log,omitempty"`
 	PendingLevelUps []string              `json:"pendingLevelUps,omitempty"`
 }
@@ -380,6 +394,13 @@ func (r *Room) StateFor(token string) (RoomStateView, error) {
 	if r.state.Turn != nil {
 		view.Turn = r.state.Turn.Name()
 		view.YourTurn = r.state.Turn == seat.Character
+		view.TurnOrder = r.state.PreviewUpcomingTurns(r.state.Turn, 8)
+	}
+
+	bag := r.state.Party.Bag()
+	view.Bag = make([]BagItemView, len(bag))
+	for i, it := range bag {
+		view.Bag[i] = BagItemView{Index: i, Name: it.Name(), Category: it.Category(), EffectType: it.EffectType(), Element: it.Element()}
 	}
 
 	view.Log = r.state.Log
