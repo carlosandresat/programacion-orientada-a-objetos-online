@@ -224,7 +224,11 @@ func selectPartyMember(members []*models.Character, prompt string) *models.Chara
 
 	fmt.Println("\n" + prompt)
 	for idx, m := range members {
-		fmt.Printf(" [%d] %s (%s) — Nivel %d — HP: %d/%d\n", idx+1, m.Name(), m.Class(), m.Level(), m.HP(), m.MaxHP())
+		fallen := ""
+		if !m.IsAlive() {
+			fallen = " [CAÍDO]"
+		}
+		fmt.Printf(" [%d] %s (%s) — Nivel %d — HP: %d/%d%s\n", idx+1, m.Name(), m.Class(), m.Level(), m.HP(), m.MaxHP(), fallen)
 	}
 	fmt.Println(" [0] Cancelar")
 	fmt.Print("Selecciona: ")

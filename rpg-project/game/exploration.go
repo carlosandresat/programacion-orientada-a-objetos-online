@@ -234,6 +234,15 @@ func exploreCamp(zone models.Zone, party *models.Party) bool {
 	}
 	fmt.Println("🔥 El party descansa junto al fuego y recupera la mitad de su Vida y Maná.")
 
+	// Recuperación fuera de combate (Bloque B, Semana 8): un party arrasado tiene salida sin
+	// gastar una Pluma de Fénix -- los caídos despiertan, pero con poco HP, no de golpe.
+	for _, m := range party.Members() {
+		if !m.IsAlive() {
+			m.Revive(20)
+			fmt.Printf("🕯️ ¡%s despierta débil junto a la fogata, pero con vida!\n", m.Name())
+		}
+	}
+
 	if rand.Intn(100) < 20 {
 		fmt.Println("\n⚠️ ¡Un merodeador los sorprende mientras dormían!")
 		return exploreAmbush(zone, party)
