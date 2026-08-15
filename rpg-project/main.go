@@ -86,12 +86,16 @@ func main() {
 			}
 
 		case 10:
+			// Ver Bestiario (Bloque A, Semana 8): fichas de los enemigos ya Inspeccionados.
+			showBestiary(party)
+
+		case 11:
 			// Salir
 			fmt.Println("\n👋 ¡Gracias por jugar GoQuest! Hasta la próxima aventura.")
 			return
 
 		default:
-			fmt.Println("❌ Opción no válida. Elige una opción entre 1 y 10.")
+			fmt.Println("❌ Opción no válida. Elige una opción entre 1 y 11.")
 		}
 	}
 }
@@ -150,9 +154,10 @@ func printMainMenu() {
 	fmt.Println("7. 🧑‍🤝‍🧑 Gestionar Roster y Party")
 	fmt.Println("8. 💾 Guardar Partida")
 	fmt.Println("9. 📂 Cargar Partida")
-	fmt.Println("10. 🚪 Salir del Juego")
+	fmt.Println("10. 📖 Ver Bestiario")
+	fmt.Println("11. 🚪 Salir del Juego")
 	fmt.Println("-------------------------------------------------------")
-	fmt.Print("Elige una opción (1-10): ")
+	fmt.Print("Elige una opción (1-11): ")
 }
 
 // printPartyStats muestra la ficha de estado completa de cada miembro del party activo,
@@ -408,4 +413,76 @@ func deleteRosterCharacter(roster *models.Roster, party *models.Party) {
 	}
 	party.RemoveCharacter(removed)
 	fmt.Printf("🗑️ %s fue borrado del roster.\n", removed.Name())
+}
+
+// ==================================================
+// BESTIARIO (Bloque A, Semana 8)
+// ==================================================
+
+// showBestiary lista todas las especies del juego (comunes + jefes): las ya
+// Inspeccionadas en combate muestran su nombre y se pueden abrir para ver la ficha
+// completa; las que faltan aparecen como "???" -- el hueco visible es lo que motiva a
+// completar el bestiario.
+func showBestiary(party *models.Party) {
+	for {
+		names := models.AllSpeciesNames()
+		fmt.Println("\n=======================================================")
+		fmt.Printf("📖 BESTIARIO (%d/%d descubiertos)\n", party.Bestiary().Count(), len(names))
+		fmt.Println("=======================================================")
+		for idx, name := range names {
+			if party.Bestiary().IsKnown(name) {
+				fmt.Printf(" [%d] %s\n", idx+1, name)
+			} else {
+				fmt.Printf(" [%d] ???\n", idx+1)
+			}
+		}
+		fmt.Println("-------------------------------------------------------")
+		fmt.Print("Número para ver la ficha completa (0 para volver): ")
+
+		var choice int
+		_, err := fmt.Scan(&choice)
+		if err != nil || choice == 0 {
+			return
+		}
+		if choice < 1 || choice > len(names) {
+			fmt.Println("❌ Opción inválida.")
+			continue
+		}
+
+		entry, ok := party.Bestiary().Entry(names[choice-1])
+		if !ok {
+			fmt.Println("❓ Todavía no has inspeccionado a este enemigo -- su ficha sigue siendo un misterio.")
+			continue
+		}
+		printBestiaryEntry(entry)
+	}
+}
+
+// printBestiaryEntry muestra la ficha completa de una especie ya descubierta: la misma
+// información que revela Inspeccionar en combate (game.executeInspect), guardada para
+// consultarla sin tener que volver a pelear.
+func printBestiaryEntry(entry models.BestiaryEntry) {
+	fmt.Println("\n-------------------------------------------------------")
+	fmt.Printf("👾 %s [%s]\n", entry.Name, entry.Element)
+
+	weaknesses := models.GetWeaknesses(entry.Element)
+	if len(weaknesses) > 0 {
+		fmt.Printf("Débil contra: %v\n", weaknesses)
+	} else {
+		fmt.Println("Débil contra: ningún elemento detectado")
+	}
+
+	fmt.Printf("Ataque Físico: %d | Ataque Mágico: %d\n", entry.PhysicalAttack, entry.MagicAttack)
+	fmt.Printf("Defensa Física: %d | Defensa Mágica: %d\n", entry.PhysicalDefense, entry.MagicDefense)
+	fmt.Printf("Velocidad: %d\n", entry.Speed)
+
+	fmt.Println("Moveset completo:")
+	for _, move := range entry.Moves {
+		fmt.Printf(" - %s (%s)", move.Name(), move.Kind())
+		if move.Element() != models.ElementNone {
+			fmt.Printf(" [%s]", move.Element())
+		}
+		fmt.Printf(" | Peso: %d\n", move.Weight())
+	}
+	fmt.Println("-------------------------------------------------------")
 }
