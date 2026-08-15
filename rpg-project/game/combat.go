@@ -86,6 +86,12 @@ func runConsoleCombat(state *models.CombatState, introEvents []models.CombatEven
 		ally := state.Turn
 		printPartyGroup(state.Party)
 		printEnemyGroup(state.Enemies)
+		// TurnStartEvents (disparadores OnTurnStart) se muestran aquí, después del estado y
+		// antes del menú -- el mismo orden que tenía la consola antes de D. Viven en un
+		// campo aparte del CombatState en vez de en el lote de AdvanceCombat precisamente
+		// para poder intercalarlos en este punto exacto.
+		printEvents(state.TurnStartEvents)
+		state.TurnStartEvents = nil
 		action := promptAllyAction(state, ally)
 		printEvents(models.AdvanceCombat(state, &action))
 	}

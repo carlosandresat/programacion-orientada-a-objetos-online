@@ -138,6 +138,15 @@ type CombatState struct {
 	// bloquea dentro de AdvanceCombat como antes con PromptTalentChoice.
 	PendingLevelUps []*Character
 
+	// TurnStartEvents son los mensajes de disparadores OnTurnStart del aliado que acaba de
+	// recibir el turno (Turn ya apunta a él). Se quedan fuera del lote que devuelve
+	// AdvanceCombat a propósito: antes de D, ese mensaje se imprimía DESPUÉS del estado del
+	// party/enemigos y justo ANTES del menú de acción -- si viajara en el mismo lote que el
+	// resto de eventos automáticos, el cliente de consola lo imprimiría antes de ese estado,
+	// invirtiendo el orden. El cliente drena este campo (y lo vacía) cuando va a mostrar el
+	// turno del aliado, después de imprimir su estado.
+	TurnStartEvents []CombatEvent
+
 	ct map[Combatant]int // contador CT por combatiente (Bloque C.3); no se serializa
 }
 
@@ -322,9 +331,10 @@ func AdvanceCombat(state *CombatState, action *CombatAction) []CombatEvent {
 			state.ct[c] -= CTCostPhysicalAttack
 
 		case actor.ally != nil:
-			for _, evt := range triggerEvents(actor.ally.FireTriggers(OnTurnStart, &TriggerContext{Owner: actor.ally, Turn: state.ActionCount + 1})) {
-				logger.Send(evt)
-			}
+			// Se guardan en TurnStartEvents, no en el lote de logger.Send: el cliente los
+			// imprime después del estado del party/enemigos, justo antes del menú, igual
+			// que antes de D (ver el comentario de TurnStartEvents más arriba).
+			state.TurnStartEvents = triggerEvents(actor.ally.FireTriggers(OnTurnStart, &TriggerContext{Owner: actor.ally, Turn: state.ActionCount + 1}))
 			state.Turn = actor.ally
 
 		default:
