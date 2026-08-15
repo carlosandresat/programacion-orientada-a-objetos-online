@@ -49,6 +49,9 @@ type SaveGame struct {
 	Bag          []ItemDTO         `json:"bag"`
 	Gold         int               `json:"gold"`
 	PendingBuffs []StatusEffectDTO `json:"pendingBuffs"`
+
+	// Bestiary guarda las fichas de enemigo ya Inspeccionadas (Bloque A, Semana 8).
+	Bestiary []BestiaryEntryDTO `json:"bestiary"`
 }
 
 // CharacterDTO es el espejo exportado y serializable de Character.
@@ -148,6 +151,30 @@ type StatusEffectDTO struct {
 	Remaining int    `json:"remaining"`
 }
 
+// EnemyMoveDTO es el espejo exportado de EnemyMove (solo se usa hoy dentro de
+// BestiaryEntryDTO; el DTO de Enemy en sí llega con el Bloque D).
+type EnemyMoveDTO struct {
+	Name       string `json:"name"`
+	Kind       string `json:"kind"`
+	Element    string `json:"element"`
+	StatusKind string `json:"statusKind"`
+	Power      int    `json:"power"`
+	Duration   int    `json:"duration"`
+	Weight     int    `json:"weight"`
+}
+
+// BestiaryEntryDTO es el espejo exportado de BestiaryEntry.
+type BestiaryEntryDTO struct {
+	Name            string         `json:"name"`
+	Element         string         `json:"element"`
+	PhysicalAttack  int            `json:"physicalAttack"`
+	MagicAttack     int            `json:"magicAttack"`
+	PhysicalDefense int            `json:"physicalDefense"`
+	MagicDefense    int            `json:"magicDefense"`
+	Speed           int            `json:"speed"`
+	Moves           []EnemyMoveDTO `json:"moves"`
+}
+
 // ==================================================
 // Conversiones Item / Spell / Quest / StatusEffect
 // ==================================================
@@ -224,6 +251,46 @@ func (se StatusEffect) toDTO() StatusEffectDTO {
 
 func (dto StatusEffectDTO) toStatusEffect() StatusEffect {
 	return StatusEffect{name: dto.Name, kind: dto.Kind, element: dto.Element, magnitude: dto.Magnitude, remaining: dto.Remaining}
+}
+
+func (m EnemyMove) toDTO() EnemyMoveDTO {
+	return EnemyMoveDTO{
+		Name: m.name, Kind: m.kind, Element: m.element, StatusKind: m.statusKind,
+		Power: m.power, Duration: m.duration, Weight: m.weight,
+	}
+}
+
+func (dto EnemyMoveDTO) toEnemyMove() EnemyMove {
+	return EnemyMove{
+		name: dto.Name, kind: dto.Kind, element: dto.Element, statusKind: dto.StatusKind,
+		power: dto.Power, duration: dto.Duration, weight: dto.Weight,
+	}
+}
+
+func (be BestiaryEntry) toDTO() BestiaryEntryDTO {
+	moves := make([]EnemyMoveDTO, len(be.Moves))
+	for i, m := range be.Moves {
+		moves[i] = m.toDTO()
+	}
+	return BestiaryEntryDTO{
+		Name: be.Name, Element: be.Element,
+		PhysicalAttack: be.PhysicalAttack, MagicAttack: be.MagicAttack,
+		PhysicalDefense: be.PhysicalDefense, MagicDefense: be.MagicDefense,
+		Speed: be.Speed, Moves: moves,
+	}
+}
+
+func (dto BestiaryEntryDTO) toBestiaryEntry() BestiaryEntry {
+	moves := make([]EnemyMove, len(dto.Moves))
+	for i, m := range dto.Moves {
+		moves[i] = m.toEnemyMove()
+	}
+	return BestiaryEntry{
+		Name: dto.Name, Element: dto.Element,
+		PhysicalAttack: dto.PhysicalAttack, MagicAttack: dto.MagicAttack,
+		PhysicalDefense: dto.PhysicalDefense, MagicDefense: dto.MagicDefense,
+		Speed: dto.Speed, Moves: moves,
+	}
 }
 
 // ==================================================
@@ -339,11 +406,18 @@ func ToSaveGame(roster *Roster, party *Party) SaveGame {
 		pending[i] = e.toDTO()
 	}
 
+	bestiaryEntries := party.bestiary.Entries()
+	bestiaryDTO := make([]BestiaryEntryDTO, len(bestiaryEntries))
+	for i, entry := range bestiaryEntries {
+		bestiaryDTO[i] = entry.toDTO()
+	}
+
 	return SaveGame{
 		Version: SaveFormatVersion,
 		SavedAt: time.Now(),
 		Roster:  rosterDTO, PartyIndices: partyIndices,
 		Bag: bag, Gold: party.gold, PendingBuffs: pending,
+		Bestiary: bestiaryDTO,
 	}
 }
 
@@ -379,6 +453,13 @@ func FromSaveGame(save SaveGame) (*Roster, *Party, error) {
 		pending[i] = effectDTO.toStatusEffect()
 	}
 	party.pendingBuffs = pending
+
+	bestiary := NewBestiary()
+	for _, entryDTO := range save.Bestiary {
+		entry := entryDTO.toBestiaryEntry()
+		bestiary.entries[entry.Name] = entry
+	}
+	party.bestiary = bestiary
 
 	return roster, party, nil
 }

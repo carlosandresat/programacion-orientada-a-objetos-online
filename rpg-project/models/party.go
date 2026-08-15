@@ -23,12 +23,19 @@ type Party struct {
 	// Se conceden a todo el party al iniciar el próximo combate (ver game.StartCombat) y la
 	// cola se vacía justo después — son de un solo uso, no se acumulan indefinidamente.
 	pendingBuffs []StatusEffect
+
+	// bestiary guarda la ficha completa de cada enemigo ya Inspeccionado (Bloque A, Semana
+	// 8). Es compartido por todo el party, igual que el oro y la mochila.
+	bestiary *Bestiary
 }
 
 // NewParty crea un party vacío, sin oro ni objetos.
 func NewParty() *Party {
-	return &Party{members: make([]*Character, 0, MaxPartySize), bag: make([]Item, 0)}
+	return &Party{members: make([]*Character, 0, MaxPartySize), bag: make([]Item, 0), bestiary: NewBestiary()}
 }
+
+// Bestiary devuelve el bestiario compartido del party.
+func (p *Party) Bestiary() *Bestiary { return p.bestiary }
 
 // Members devuelve todos los personajes del party activo, vivos o caídos.
 func (p *Party) Members() []*Character { return p.members }
