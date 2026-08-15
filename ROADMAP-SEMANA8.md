@@ -281,9 +281,14 @@ su presentación** — excelente material de clase para Semana 8.
    imprimir: `ResolvePhysicalAttack(...) ActionResult`, `ResolveSpell(...)`,
    `ResolveItem(...)`. `ActionResult` lleva los eventos ocurridos (daño, efectos aplicados,
    mensajes). El `CombatLogger` existente ya es casi esa capa.
-2. **Nuevo `CombatState` serializable:** party, enemigos, contadores CT, número de acción,
-   log acumulado y de quién es el turno. Requiere crear el **DTO de `Enemy`** (más
-   `EnemyMove` y `BossPhase`), que hoy no existe.
+2. **Nuevo `CombatState`:** party, enemigos, contadores CT, número de acción, log acumulado y
+   de quién es el turno. Requiere crear el **DTO de `Enemy`** (más `EnemyMove` y `BossPhase`),
+   que hoy no existe. *(Alcance reajustado: `CombatState` vive en memoria del servidor —
+   Bloque E lo guarda como puntero dentro de la sala — no en disco. Serializar un combate en
+   curso para pausarlo/reanudarlo entre reinicios queda fuera del alcance de esta semana [ver
+   "A futuro", nivel 2 de la escalera]. Los DTO de `Enemy`/`EnemyMove`/`BossPhase` sí se
+   necesitan igual: la vista filtrada por bestiario de E.7 los usa para construir la
+   respuesta HTTP sin exponer el `*Enemy` real.)*
 3. **Invertir el control:** `AdvanceCombat(state, action) (newState, events)` — recibe la
    acción ya elegida en vez de leerla de stdin, y avanza hasta el siguiente punto donde hace
    falta una decisión humana, resolviendo por el camino los turnos de los enemigos.
@@ -328,7 +333,10 @@ guardar y cargar.
 6. **Validación de turno:** `/api/action` debe rechazar acciones de un token que no
    corresponde al personaje que tiene el turno.
 7. **Ocultar información por jugador:** el estado enviado respeta el bestiario del Bloque A —
-   no mandar al cliente stats de enemigos que el party no ha inspeccionado.
+   no mandar al cliente stats de enemigos que el party no ha inspeccionado. La base ya existe:
+   `state.Party.Bestiary().IsKnown(nombre)` decide qué se revela, igual que hace hoy
+   `enemyEncounterLine` en la consola; construir la respuesta filtrada es cuestión de mapear
+   cada `*Enemy` a su `EnemyDTO` (o a `"???"`) según ese chequeo, no de inventar el mecanismo.
 
 **Archivos:** `web/server.go`, `web/room.go`, `web/handlers.go` (nuevos).
 
