@@ -390,6 +390,12 @@ func (e *Enemy) toDTO() EnemyDTO {
 	}
 }
 
+// ToDTO expone toDTO fuera de package models (Bloque E, Semana 8): la vista de combate de la
+// sala web filtrada por Bestiario (E.7) necesita mapear cada *Enemy conocido a su EnemyDTO
+// para mandarlo como JSON, sin duplicar a mano los mismos campos que ya tiene el DTO de
+// guardado.
+func (e *Enemy) ToDTO() EnemyDTO { return e.toDTO() }
+
 // toEnemy reconstruye un *Enemy completo a partir de su DTO, jefes multifase incluidos.
 func (dto EnemyDTO) toEnemy() *Enemy {
 	effects := make([]StatusEffect, len(dto.StatusEffects))
@@ -534,6 +540,11 @@ func (dto CharacterDTO) toCharacter() *Character {
 
 	return c
 }
+
+// ToDTO expone toDTO fuera de package models (Bloque E, Semana 8): la sala de combate web
+// manda el estado de cada aliado como JSON en /api/state reutilizando el mismo DTO que ya usa
+// el guardado, en vez de definir una vista aparte con los mismos campos.
+func (c *Character) ToDTO() CharacterDTO { return c.toDTO() }
 
 // ==================================================
 // Conversión Roster + Party ⇄ SaveGame

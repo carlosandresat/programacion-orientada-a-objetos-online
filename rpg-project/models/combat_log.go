@@ -22,11 +22,15 @@ package models
 // protagonizó y un mensaje corto que lo describe. Damage/Target/DealtByAlly solo se
 // completan para eventos de daño (Damage > 0, Bloque 13): alimentan el resumen de combate
 // que arma game.buildCombatSummary sin tener que volver a calcular nada del motor de combate.
+//
+// Las tags json (Bloque E, Semana 8) son las que usa /api/state para mandar state.Log tal
+// cual al cliente web -- omitempty en los campos opcionales evita mandar ceros/strings vacíos
+// en cada evento que no represente daño.
 type CombatEvent struct {
-	Turn        int
-	Actor       string
-	Message     string
-	Damage      int    // 0 si el evento no representa daño infligido
-	Target      string // solo relevante cuando Damage > 0
-	DealtByAlly bool   // true si Actor es un aliado golpeando; false si un enemigo golpea a Target (aliado)
+	Turn        int    `json:"turn,omitempty"`
+	Actor       string `json:"actor,omitempty"`
+	Message     string `json:"message"`
+	Damage      int    `json:"damage,omitempty"`      // 0 si el evento no representa daño infligido
+	Target      string `json:"target,omitempty"`      // solo relevante cuando Damage > 0
+	DealtByAlly bool   `json:"dealtByAlly,omitempty"` // true si Actor es un aliado golpeando; false si un enemigo golpea a Target (aliado)
 }
