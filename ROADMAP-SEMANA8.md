@@ -14,7 +14,7 @@
 
 - [x] **Bloque A** — Información del enemigo y Bestiario
 - [x] **Bloque B** — Muerte, resurrección y consecuencias
-- [ ] **Bloque C** — Velocidad: CTB con costo de acción ⚠️
+- [x] **Bloque C** — Velocidad: CTB con costo de acción ⚠️
 - [ ] **Bloque D** — Motor de combate sin consola 🔑
 - [ ] **Bloque E** — API HTTP y sala de combate
 - [ ] **Bloque F** — Frontend web
