@@ -179,6 +179,55 @@ type BestiaryEntryDTO struct {
 	SeenAtLevel     int            `json:"seenAtLevel"`
 }
 
+// EnemyDTO es el espejo exportado y serializable de Enemy (Bloque D, Semana 8): hasta ahora
+// no hacía falta -- ningún combate se guardaba a mitad de pelea -- pero CombatState (ver
+// models/combat_state.go) necesita poder describirse por completo, jefes multifase
+// incluidos, para dejar de depender de la consola.
+type EnemyDTO struct {
+	Name       string `json:"name"`
+	Element    string `json:"element"`
+	HP         int    `json:"hp"`
+	MaxHP      int    `json:"maxHP"`
+	GoldReward int    `json:"goldReward"`
+	XPReward   int    `json:"xpReward"`
+	Level      int    `json:"level"`
+
+	PhysicalAttack  int `json:"physicalAttack"`
+	MagicAttack     int `json:"magicAttack"`
+	PhysicalDefense int `json:"physicalDefense"`
+	MagicDefense    int `json:"magicDefense"`
+	Speed           int `json:"speed"`
+
+	StatusEffects []StatusEffectDTO `json:"statusEffects,omitempty"`
+	Moves         []EnemyMoveDTO    `json:"moves,omitempty"`
+
+	IsBoss  bool `json:"isBoss,omitempty"`
+	IsElite bool `json:"isElite,omitempty"`
+
+	// Phases/PhasesTriggered solo aplican a jefes (Bloque 9): qué fases quedan por
+	// disparar en un combate ya en curso.
+	Phases          []BossPhaseDTO `json:"phases,omitempty"`
+	PhasesTriggered []bool         `json:"phasesTriggered,omitempty"`
+
+	StatusResistance map[string]float64 `json:"statusResistance,omitempty"`
+	LootTable        []LootEntryDTO     `json:"lootTable,omitempty"`
+}
+
+// BossPhaseDTO es el espejo exportado de BossPhase. Moves ausente (nil) significa "conserva
+// el moveset actual" -- se preserva esa distinción entre nil y slice vacío en toBossPhase.
+type BossPhaseDTO struct {
+	Threshold int              `json:"threshold"`
+	Message   string           `json:"message"`
+	Moves     []EnemyMoveDTO   `json:"moves,omitempty"`
+	Buff      *StatusEffectDTO `json:"buff,omitempty"`
+}
+
+// LootEntryDTO es el espejo exportado de LootEntry.
+type LootEntryDTO struct {
+	Item       ItemDTO `json:"item"`
+	DropChance int     `json:"dropChance"`
+}
+
 // ==================================================
 // Conversiones Item / Spell / Quest / StatusEffect
 // ==================================================
@@ -268,6 +317,115 @@ func (dto EnemyMoveDTO) toEnemyMove() EnemyMove {
 	return EnemyMove{
 		name: dto.Name, kind: dto.Kind, element: dto.Element, statusKind: dto.StatusKind,
 		power: dto.Power, duration: dto.Duration, weight: dto.Weight,
+	}
+}
+
+func (p BossPhase) toDTO() BossPhaseDTO {
+	var moves []EnemyMoveDTO
+	if len(p.moves) > 0 {
+		moves = make([]EnemyMoveDTO, len(p.moves))
+		for i, m := range p.moves {
+			moves[i] = m.toDTO()
+		}
+	}
+	var buff *StatusEffectDTO
+	if p.buff != nil {
+		dto := p.buff.toDTO()
+		buff = &dto
+	}
+	return BossPhaseDTO{Threshold: p.threshold, Message: p.message, Moves: moves, Buff: buff}
+}
+
+func (dto BossPhaseDTO) toBossPhase() BossPhase {
+	var moves []EnemyMove
+	if len(dto.Moves) > 0 {
+		moves = make([]EnemyMove, len(dto.Moves))
+		for i, m := range dto.Moves {
+			moves[i] = m.toEnemyMove()
+		}
+	}
+	var buff *StatusEffect
+	if dto.Buff != nil {
+		se := dto.Buff.toStatusEffect()
+		buff = &se
+	}
+	return BossPhase{threshold: dto.Threshold, message: dto.Message, moves: moves, buff: buff}
+}
+
+func (e *Enemy) toDTO() EnemyDTO {
+	effects := make([]StatusEffectDTO, len(e.statusEffects))
+	for i, se := range e.statusEffects {
+		effects[i] = se.toDTO()
+	}
+	moves := make([]EnemyMoveDTO, len(e.moves))
+	for i, m := range e.moves {
+		moves[i] = m.toDTO()
+	}
+
+	var phases []BossPhaseDTO
+	if len(e.phases) > 0 {
+		phases = make([]BossPhaseDTO, len(e.phases))
+		for i, p := range e.phases {
+			phases[i] = p.toDTO()
+		}
+	}
+
+	var loot []LootEntryDTO
+	if len(e.lootTable) > 0 {
+		loot = make([]LootEntryDTO, len(e.lootTable))
+		for i, l := range e.lootTable {
+			loot[i] = LootEntryDTO{Item: l.item.toDTO(), DropChance: l.dropChance}
+		}
+	}
+
+	return EnemyDTO{
+		Name: e.name, Element: e.element, HP: e.hp, MaxHP: e.maxHP,
+		GoldReward: e.goldReward, XPReward: e.xpReward, Level: e.level,
+		PhysicalAttack: e.physicalAttack, MagicAttack: e.magicAttack,
+		PhysicalDefense: e.physicalDefense, MagicDefense: e.magicDefense, Speed: e.speed,
+		StatusEffects: effects, Moves: moves,
+		IsBoss: e.isBoss, IsElite: e.isElite,
+		Phases: phases, PhasesTriggered: append([]bool(nil), e.phasesTriggered...),
+		StatusResistance: e.statusResistance, LootTable: loot,
+	}
+}
+
+// toEnemy reconstruye un *Enemy completo a partir de su DTO, jefes multifase incluidos.
+func (dto EnemyDTO) toEnemy() *Enemy {
+	effects := make([]StatusEffect, len(dto.StatusEffects))
+	for i, se := range dto.StatusEffects {
+		effects[i] = se.toStatusEffect()
+	}
+	moves := make([]EnemyMove, len(dto.Moves))
+	for i, m := range dto.Moves {
+		moves[i] = m.toEnemyMove()
+	}
+
+	var phases []BossPhase
+	if len(dto.Phases) > 0 {
+		phases = make([]BossPhase, len(dto.Phases))
+		for i, p := range dto.Phases {
+			phases[i] = p.toBossPhase()
+		}
+	}
+
+	var loot []LootEntry
+	if len(dto.LootTable) > 0 {
+		loot = make([]LootEntry, len(dto.LootTable))
+		for i, l := range dto.LootTable {
+			loot[i] = LootEntry{item: l.Item.toItem(), dropChance: l.DropChance}
+		}
+	}
+
+	return &Enemy{
+		name: dto.Name, element: dto.Element, hp: dto.HP, maxHP: dto.MaxHP,
+		goldReward: dto.GoldReward, xpReward: dto.XPReward, level: dto.Level,
+		physicalAttack: dto.PhysicalAttack, magicAttack: dto.MagicAttack,
+		physicalDefense: dto.PhysicalDefense, magicDefense: dto.MagicDefense, speed: dto.Speed,
+		statusEffects: effects, moves: moves,
+		isBoss: dto.IsBoss, isElite: dto.IsElite,
+		phases: phases, phasesTriggered: append([]bool(nil), dto.PhasesTriggered...),
+		statusResistance: dto.StatusResistance, lootTable: loot,
 	}
 }
 
