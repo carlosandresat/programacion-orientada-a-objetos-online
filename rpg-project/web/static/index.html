@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GoQuest — Sala de combate</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>⚔️ GoQuest</h1>
+  <p class="subtitle">Sala de combate multijugador</p>
+</header>
+
+<main id="app">
+
+  <!-- Pantalla 1: Lobby, elegir personaje del pool -->
+  <section id="screen-select" class="screen">
+    <h2>Elige tu personaje</h2>
+    <label class="name-field">Tu nombre
+      <input id="player-name" type="text" placeholder="Jugador">
+    </label>
+    <div id="pool-list" class="card-grid"></div>
+  </section>
+
+  <!-- Pantalla 2: Lobby, esperando a que empiece el combate -->
+  <section id="screen-lobby" class="screen hidden">
+    <h2>Sala de espera</h2>
+    <p>Jugando como <strong id="lobby-my-character"></strong></p>
+    <div id="seat-list" class="card-grid"></div>
+    <button id="btn-start" class="primary hidden">Iniciar combate</button>
+    <p id="lobby-wait-msg" class="muted">Esperando a que el anfitrión inicie el combate…</p>
+  </section>
+
+  <!-- Pantalla 3: Combate -->
+  <section id="screen-combat" class="screen hidden">
+    <div id="boss-info" class="boss-info"></div>
+    <div id="turn-order" class="panel"></div>
+    <div class="combat-columns">
+      <div id="party-panel" class="panel"></div>
+      <div id="enemy-panel" class="panel"></div>
+    </div>
+    <div id="action-panel" class="panel hidden"></div>
+    <p id="waiting-turn-msg" class="waiting-msg hidden"></p>
+    <div class="panel">
+      <h3>Registro de combate</h3>
+      <div id="log-list" class="log-list"></div>
+    </div>
+  </section>
+
+  <!-- Pantalla 4: Resultado -->
+  <section id="screen-result" class="screen hidden">
+    <h2 id="result-title"></h2>
+    <p id="result-summary"></p>
+    <div id="result-log" class="log-list"></div>
+  </section>
+
+</main>
+
+<div id="error-toast" class="hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

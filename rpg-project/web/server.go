@@ -2,10 +2,19 @@
 package main
 
 import (
+	"embed"
 	"fmt"
+	"io/fs"
 	"log"
 	"net/http"
 )
+
+// staticFiles embebe el frontend del Bloque F (web/static/*) directamente en el binario del
+// servidor: go:embed es la razón por la que "Stack web" cierra con un único ejecutable sin
+// dependencias, tal como fijan las "Decisiones ya cerradas" de ROADMAP-SEMANA8.md.
+//
+//go:embed static
+var staticFiles embed.FS
 
 // ==================================================
 // SERVIDOR HTTP DE LA SALA DE COMBATE (Bloque E, Semana 8)
@@ -26,7 +35,13 @@ const addr = ":8080"
 func main() {
 	room := NewRoom(defaultPool())
 
+	staticRoot, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	mux := http.NewServeMux()
+	mux.Handle("/", http.FileServer(http.FS(staticRoot)))
 	mux.HandleFunc("/api/pool", handlePool(room))
 	mux.HandleFunc("/api/join", handleJoin(room))
 	mux.HandleFunc("/api/start", handleStart(room))
