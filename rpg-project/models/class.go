@@ -50,7 +50,7 @@ var ClassRegistry = map[string]ClassDefinition{
 		HP: 130, MP: 25,
 		PhysicalAttack: 22, MagicAttack: 3,
 		PhysicalDefense: 11, MagicDefense: 4,
-		Speed: 8, Gold: 50,
+		Speed: 10, Gold: 50,
 		BuildEquipment: func() (*Item, *Item) {
 			weapon := NewItem("Espada Corta de Hierro", CategoryWeapon, 10, 30)
 			armor := NewItem("Armadura de Cuero", CategoryArmor, 5, 40)
@@ -69,7 +69,7 @@ var ClassRegistry = map[string]ClassDefinition{
 		HP: 95, MP: 45,
 		PhysicalAttack: 18, MagicAttack: 6,
 		PhysicalDefense: 6, MagicDefense: 5,
-		Speed: 16, Gold: 60,
+		Speed: 18, Gold: 60,
 		BuildEquipment: func() (*Item, *Item) {
 			weapon := NewElementalWeapon("Dagas Gemelas", 12, 45, ElementWind, EffectDrainMP, 3)
 			armor := NewItem("Chaqueta Reforzada", CategoryArmor, 4, 35)
@@ -84,7 +84,7 @@ var ClassRegistry = map[string]ClassDefinition{
 		HP: 145, MP: 50,
 		PhysicalAttack: 14, MagicAttack: 10,
 		PhysicalDefense: 14, MagicDefense: 12,
-		Speed: 6, Gold: 70,
+		Speed: 8, Gold: 70,
 		BuildEquipment: func() (*Item, *Item) {
 			weapon := NewElementalWeapon("Espada Sagrada", 12, 50, ElementLight, EffectNone, 0)
 			armor := NewItem("Armadura Bendita", CategoryArmor, 12, 60)
@@ -101,7 +101,7 @@ var ClassRegistry = map[string]ClassDefinition{
 		HP: 80, MP: 100,
 		PhysicalAttack: 3, MagicAttack: 14,
 		PhysicalDefense: 4, MagicDefense: 12,
-		Speed: 10, Gold: 75,
+		Speed: 12, Gold: 75,
 		BuildEquipment: func() (*Item, *Item) {
 			weapon := NewElementalWeapon("Cetro Sagrado", 4, 45, ElementLight, EffectBoostMagic, 12)
 			armor := NewItem("Túnica Blanca", CategoryArmor, 3, 30)
@@ -119,7 +119,7 @@ var ClassRegistry = map[string]ClassDefinition{
 		HP: 70, MP: 95,
 		PhysicalAttack: 3, MagicAttack: 24,
 		PhysicalDefense: 3, MagicDefense: 8,
-		Speed: 9, Gold: 75,
+		Speed: 11, Gold: 75,
 		BuildEquipment: func() (*Item, *Item) {
 			weapon := NewElementalWeapon("Varita de Aprendiz", 5, 40, ElementNone, EffectBoostMagic, 10)
 			armor := NewItem("Túnica Básica", CategoryArmor, 2, 20)
@@ -139,7 +139,7 @@ var ClassRegistry = map[string]ClassDefinition{
 		HP: 65, MP: 85,
 		PhysicalAttack: 5, MagicAttack: 18,
 		PhysicalDefense: 4, MagicDefense: 9,
-		Speed: 8, Gold: 65,
+		Speed: 10, Gold: 65,
 		BuildEquipment: func() (*Item, *Item) {
 			weapon := NewElementalWeapon("Cetro de Huesos", 6, 50, ElementDark, EffectDrainMP, 4)
 			armor := NewItem("Manto Fúnebre", CategoryArmor, 3, 30)
@@ -154,7 +154,7 @@ var ClassRegistry = map[string]ClassDefinition{
 		HP: 105, MP: 40,
 		PhysicalAttack: 20, MagicAttack: 8,
 		PhysicalDefense: 7, MagicDefense: 6,
-		Speed: 14, Gold: 60,
+		Speed: 16, Gold: 60,
 		BuildEquipment: func() (*Item, *Item) {
 			weapon := NewElementalWeapon("Arco de Caza", 16, 45, ElementWind, EffectNone, 0)
 			armor := NewItem("Chaleco de Cuero Reforzado", CategoryArmor, 6, 35)

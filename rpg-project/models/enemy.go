@@ -46,7 +46,10 @@ type Enemy struct {
 }
 
 // newEnemyBase aplica el escalamiento por nivel compartido por enemigos comunes y jefes
-// (Semana 1 Condicionales / Cálculos)
+// (Semana 1 Condicionales / Cálculos). La Velocidad queda fuera de este escalado (Bloque
+// C.2, Semana 8): es un rasgo fijo de cada criatura, igual que en Character -- antes subía
+// con el nivel sin límite (un Goblin a nivel 8 llegaba a Velocidad 27) y con CTB eso
+// convertía a cualquier enemigo de nivel alto en una máquina de turnos.
 func newEnemyBase(name, element string, level, baseHP, basePhysicalAttack, baseMagicAttack, basePhysicalDefense, baseMagicDefense, baseSpeed, gold, xp int) *Enemy {
 	multiplier := 1.0 + (float64(level-1) * 0.3)
 	scaledHP := int(float64(baseHP) * multiplier)
@@ -60,7 +63,7 @@ func newEnemyBase(name, element string, level, baseHP, basePhysicalAttack, baseM
 		magicAttack:     int(float64(baseMagicAttack) * multiplier),
 		physicalDefense: int(float64(basePhysicalDefense) * multiplier),
 		magicDefense:    int(float64(baseMagicDefense) * multiplier),
-		speed:           int(float64(baseSpeed) * multiplier),
+		speed:           baseSpeed,
 		goldReward:      int(float64(gold) * multiplier),
 		xpReward:        int(float64(xp) * multiplier),
 	}
@@ -333,7 +336,7 @@ var EnemyBestiary = map[string]func(int) *Enemy{
 		)
 	},
 	"GolemPiedra": func(lvl int) *Enemy {
-		return NewEnemy("Gólem de Piedra", ElementEarth, lvl, 110, 15, 2, 18, 6, 5, 50, 80,
+		return NewEnemy("Gólem de Piedra", ElementEarth, lvl, 110, 15, 2, 18, 6, 7, 50, 80,
 			NewAttackMove("Puño de Piedra", MoveKindPhysical, ElementNone, 0, 60),
 			NewEffectMove("Piel Pétrea", MoveKindBuff, StatusBuffPhysicalDefense, ElementEarth, 6, 3, 40),
 		).WithLoot(NewLootEntry(NewItem("Armadura de Cuero", CategoryArmor, 5, 40), 15))
@@ -373,7 +376,7 @@ var EnemyBestiary = map[string]func(int) *Enemy{
 		).WithLoot(NewLootEntry(NewItem("Poción de Vida", CategoryConsumable, 30, 20), 20))
 	},
 	"TortugaAcorazada": func(lvl int) *Enemy {
-		return NewEnemy("Tortuga Acorazada", ElementEarth, lvl, 130, 10, 2, 22, 14, 4, 55, 60,
+		return NewEnemy("Tortuga Acorazada", ElementEarth, lvl, 130, 10, 2, 22, 14, 6, 55, 60,
 			NewAttackMove("Embestida Lenta", MoveKindPhysical, ElementNone, 0, 45),
 			NewEffectMove("Caparazón de Piedra", MoveKindBuff, StatusBuffPhysicalDefense, ElementEarth, 10, 4, 40),
 			NewEffectMove("Muro Mágico", MoveKindBuff, StatusBuffMagicDefense, ElementEarth, 8, 4, 15),

@@ -74,7 +74,7 @@ var BossRoster = []BossEntry{
 		Profile:                "Tanque lento y resistente — buen primer jefe",
 		RecommendedComposition: "Cualquier composición funciona — pensado para probar al party por primera vez.",
 		Build: func() *Enemy {
-			return NewBossEnemy("Gólem Primigenio", ElementEarth, 2, 140, 16, 2, 20, 6, 5, 80, 120,
+			return NewBossEnemy("Gólem Primigenio", ElementEarth, 2, 140, 16, 2, 20, 6, 10, 80, 120,
 				NewAttackMove("Golpe Sísmico", MoveKindPhysical, ElementNone, 0, 55),
 				NewEffectMove("Piel de Piedra Ancestral", MoveKindBuff, StatusBuffPhysicalDefense, ElementEarth, 8, 3, 30),
 				NewAttackMove("Lanzazo de Tierra", MoveKindMagic, ElementEarth, 8, 15),
@@ -95,7 +95,7 @@ var BossRoster = []BossEntry{
 		Profile:                "Híbrido físico/mágico no-muerto que se regenera con las almas caídas",
 		RecommendedComposition: "Necesita magia de Luz (Paladín o Mago Blanco) — sin ella se regenera más rápido de lo que el party puede desgastarlo.",
 		Build: func() *Enemy {
-			return NewBossEnemy("Rey de los Huesos", ElementDark, 4, 260, 20, 18, 12, 10, 9, 150, 220,
+			return NewBossEnemy("Rey de los Huesos", ElementDark, 4, 260, 20, 18, 12, 10, 11, 150, 220,
 				NewAttackMove("Tajo del Rey Caído", MoveKindPhysical, ElementNone, 0, 40),
 				NewAttackMove("Rayo Umbrío", MoveKindMagic, ElementDark, 12, 35),
 				NewEffectMove("Maldición Real", MoveKindDebuff, StatusDebuffMagicAttack, ElementDark, 5, 3, 25),
@@ -155,7 +155,7 @@ var BossRoster = []BossEntry{
 			// Diseño anti-solo: Defensa Física altísima + Defensa Mágica baja, a propósito
 			// (ver Decisiones de diseño del Bloque 9) — un party 100% físico apenas hace 1 de
 			// daño por golpe contra este muro, sin importar cuánto grindee.
-			return NewBossEnemy("Leviatán de las Profundidades", ElementWater, 8, 260, 10, 28, 30, 8, 7, 240, 320,
+			return NewBossEnemy("Leviatán de las Profundidades", ElementWater, 8, 260, 10, 28, 30, 8, 10, 240, 320,
 				NewAttackMove("Coletazo Abisal", MoveKindPhysical, ElementNone, 0, 25),
 				NewAttackMove("Torrente Profundo", MoveKindMagic, ElementWater, 20, 45),
 				NewEffectMove("Escamas Abisales", MoveKindBuff, StatusBuffPhysicalDefense, ElementWater, 10, 3, 20),
@@ -185,7 +185,7 @@ var BossRoster = []BossEntry{
 			// Multifase de ejemplo del diseño (Bloque 9): pelea puramente físico al empezar,
 			// al 70% añade Aliento de Fuego, y al 35% entra en furia y usa Rugido Aterrador
 			// con mucha más frecuencia.
-			return NewBossEnemy("Gran Dragón Carmesí", ElementFire, 10, 180, 26, 22, 12, 10, 12, 150, 200,
+			return NewBossEnemy("Gran Dragón Carmesí", ElementFire, 10, 180, 26, 22, 12, 10, 14, 150, 200,
 				NewAttackMove("Garra Feroz", MoveKindPhysical, ElementNone, 0, 70),
 				NewEffectMove("Escamas Endurecidas", MoveKindBuff, StatusBuffPhysicalDefense, ElementFire, 6, 3, 30),
 			).WithStatusResistance(UniformStatusResistance(0.7)).
