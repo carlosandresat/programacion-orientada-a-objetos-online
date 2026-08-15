@@ -91,20 +91,16 @@ func rollEncounterGroupAsync(zone models.Zone, level int) <-chan []*models.Enemy
 	return ch
 }
 
-// exploreAmbush es un combate normal salvo que los enemigos entran con una Velocidad
-// abrumadora durante la primera ronda (Bloque 11): la cola de iniciativa (Bloque 3) ya
-// decide el orden por Velocidad descendente, así que basta con darles un empujón temporal
-// para garantizar que golpeen primero, sin reescribir el motor de turnos.
+// exploreAmbush es un combate normal salvo que los enemigos entran con su contador CT ya
+// listo (Bloque C, Semana 8: ver StartAmbushCombat) para golpear antes de que el party
+// pueda reaccionar.
 func exploreAmbush(zone models.Zone, party *models.Party) bool {
 	// CONCURRENCIA EJEMPLO (Bloque 12): mismo patrón que exploreCombat -- la oleada se arma
 	// en paralelo mientras se imprime el aviso de la emboscada.
 	enemyCh := rollEncounterGroupAsync(zone, party.AverageLevel())
 	fmt.Println("\n🗡️ ¡EMBOSCADA! Un grupo de enemigos ataca por sorpresa antes de que el party pueda reaccionar.")
 	enemies := <-enemyCh
-	for _, e := range enemies {
-		e.AddStatusEffect(models.NewStatusEffect("Ventaja de Emboscada", models.StatusBuffSpeed, models.ElementNone, 999, 1))
-	}
-	victorious := StartCombat(party, enemies)
+	victorious := StartAmbushCombat(party, enemies)
 	return !victorious && party.IsWiped()
 }
 

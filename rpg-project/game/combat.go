@@ -10,9 +10,9 @@ import (
 	"sync"
 )
 
-// initiativeActor identifica a un combatiente dentro de la cola de iniciativa de una
-// ronda: exactamente uno de los dos punteros es no-nil. Se necesita distinguir aliado de
-// enemigo porque solo los aliados muestran un menú de acción — la IA enemiga actúa sola.
+// initiativeActor identifica a un combatiente dentro del motor CTB (Bloque C, Semana 8):
+// exactamente uno de los dos punteros es no-nil. Se necesita distinguir aliado de enemigo
+// porque solo los aliados muestran un menú de acción — la IA enemiga actúa sola.
 type initiativeActor struct {
 	ally  *models.Character
 	enemy *models.Enemy
@@ -25,17 +25,157 @@ func (a initiativeActor) combatant() models.Combatant {
 	return a.enemy
 }
 
+// ==================================================
+// MOTOR CTB (Bloque C, Semana 8)
+// ==================================================
+// Charge Time Battle: cada combatiente tiene un contador CT que empieza en 0 y sube
+// Velocidad puntos por tick. En cuanto cruza ctThreshold, actúa; tras actuar se le
+// descuenta el costo CT de su acción (tabla actionCost* más abajo) y el excedente se
+// conserva -- así la frecuencia de turnos queda directamente proporcional a la Velocidad
+// (ver "Por qué CTB y cuál es su trampa" en ROADMAP-SEMANA8.md). El contador vive aquí, no
+// en Character/Enemy: es un detalle exclusivo de un combate en curso, no necesita
+// serializarse y no ensucia el modelo.
+const ctThreshold = 100
+
+// Costos de acción en puntos de CT (Bloque C.4, Semana 8). Cuanto más barata la acción,
+// antes vuelve a actuar quien la usa -- Inspeccionar cuesta media acción a propósito, para
+// que no se sienta como un turno perdido (se conecta con el Bloque A).
+const (
+	ctCostInspect        = 50
+	ctCostConsumable     = 70
+	ctCostSwapEquipment  = 70
+	ctCostPhysicalAttack = 100
+	ctCostFleeFailed     = 100
+	ctCostSupportSpell   = 110 // Curación, Buff, Pacto Oscuro (HPToMP) y Resurrección
+	ctCostDamageSpell    = 120 // Daño, Debuff, DoT y Drenaje
+	ctCostRiskySpell     = 140 // RiskyPhysical, RiskyMagic y Gamble
+)
+
+// ctState guarda el contador CT de cada combatiente durante todo el combate. No se
+// reinicia entre "rondas" porque, con CTB, ya no existen rondas (Bloque C.7): es un único
+// reloj que corre de punta a punta del combate.
+type ctState struct {
+	values map[models.Combatant]int
+}
+
+func newCTState() *ctState {
+	return &ctState{values: make(map[models.Combatant]int)}
+}
+
+// clone copia los valores actuales para poder simular el futuro sin mutar el combate real
+// (Bloque C.5, previsualización de turnos).
+func (s *ctState) clone() *ctState {
+	copied := make(map[models.Combatant]int, len(s.values))
+	for c, ct := range s.values {
+		copied[c] = ct
+	}
+	return &ctState{values: copied}
+}
+
+func (s *ctState) spend(c models.Combatant, cost int) {
+	s.values[c] -= cost
+}
+
+// combatActors arma la lista de todos los combatientes del encuentro, vivos o caídos:
+// enemies puede crecer durante el combate (Invocar, Bloque 8), así que se reconstruye en
+// cada llamada en vez de guardarse una sola vez al empezar.
+func combatActors(party *models.Party, enemies []*models.Enemy) []initiativeActor {
+	actors := make([]initiativeActor, 0, len(party.Members())+len(enemies))
+	for _, m := range party.Members() {
+		actors = append(actors, initiativeActor{ally: m})
+	}
+	for _, e := range enemies {
+		actors = append(actors, initiativeActor{enemy: e})
+	}
+	return actors
+}
+
+// advanceToNextActor implementa el bucle de ticks del CTB (Bloque C.3): en cada tick, todo
+// combatiente vivo suma su Velocidad efectiva a su propio contador CT; en cuanto alguno
+// cruza ctThreshold, esa función retorna y es su turno. Si varios lo cruzan en el mismo
+// tick (Velocidades iguales, por ejemplo), actúa primero el de mayor CT acumulado,
+// desempatando por Velocidad y, si persiste el empate, al azar -- el resto sigue listo y
+// actuará en la siguiente llamada sin ticks adicionales.
+func advanceToNextActor(ct *ctState, actors []initiativeActor) initiativeActor {
+	for {
+		for _, a := range actors {
+			c := a.combatant()
+			if c.IsAlive() {
+				ct.values[c] += c.Speed()
+			}
+		}
+
+		ready := make([]initiativeActor, 0)
+		for _, a := range actors {
+			c := a.combatant()
+			if c.IsAlive() && ct.values[c] >= ctThreshold {
+				ready = append(ready, a)
+			}
+		}
+		if len(ready) == 0 {
+			continue
+		}
+
+		rand.Shuffle(len(ready), func(i, j int) { ready[i], ready[j] = ready[j], ready[i] })
+		sort.SliceStable(ready, func(i, j int) bool {
+			ci, cj := ready[i].combatant(), ready[j].combatant()
+			if ct.values[ci] != ct.values[cj] {
+				return ct.values[ci] > ct.values[cj]
+			}
+			return ci.Speed() > cj.Speed()
+		})
+		return ready[0]
+	}
+}
+
+// previewUpcomingTurns simula hacia adelante count acciones sin mutar el estado real del
+// combate (Bloque C.5): es lo que hace legible al CTB -- FFX siempre muestra quién actúa
+// después, sin esto el sistema se siente arbitrario. La simulación asume que cada
+// combatiente gasta el costo de un ataque físico estándar (ctCostPhysicalAttack); es una
+// aproximación deliberada, ya que el costo real de la próxima acción de un aliado depende
+// de una elección que el jugador todavía no ha hecho.
+func previewUpcomingTurns(ct *ctState, actors []initiativeActor, count int) []string {
+	snapshot := ct.clone()
+	names := make([]string, 0, count)
+	for i := 0; i < count; i++ {
+		actor := advanceToNextActor(snapshot, actors)
+		names = append(names, actor.combatant().Name())
+		snapshot.spend(actor.combatant(), ctCostPhysicalAttack)
+	}
+	return names
+}
+
+// printUpcomingTurns muestra la fila de próximos turnos calculada por previewUpcomingTurns.
+func printUpcomingTurns(names []string) {
+	fmt.Print("🎲 Próximos turnos: ")
+	fmt.Println(strings.Join(names, " → "))
+}
+
 // maxEncounterSize limita cuántos enemigos puede haber a la vez en una oleada, para que
 // un enemigo con el movimiento de Invocar (Bloque 8) no la haga crecer sin límite.
 const maxEncounterSize = 5
 
-// StartCombat ejecuta el combate por turnos entre el party y uno o varios enemigos
-// (oleada, o un único jefe). Ya no existe "turno del jugador → turno de los enemigos":
-// al inicio de cada ronda se arma una cola de iniciativa con todos los combatientes vivos
-// (aliados + enemigos) ordenada por Velocidad descendente, y se ejecuta en ese único orden
-// — mezclando turnos de aliados y enemigos (Bloque 3). Retorna true si el party derrota a
-// todos los enemigos.
+// StartCombat ejecuta el combate entre el party y uno o varios enemigos (oleada, o un
+// único jefe) con el motor CTB (Charge Time Battle, Bloque C, Semana 8). Retorna true si
+// el party derrota a todos los enemigos.
 func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
+	return startCombat(party, enemies, false)
+}
+
+// StartAmbushCombat es como StartCombat, pero los enemigos llegan con su contador CT ya
+// listo (Bloque C, Semana 8): actúan antes que el party sin esperar ningún tick. Antes de
+// CTB, la emboscada se resolvía dándole a cada enemigo un bono de Velocidad enorme (+999,
+// 1 turno) para forzar que la cola de iniciativa de esa ronda los ordenara primero -- pero
+// con un reloj CT continuo esa duración solo se descuenta en el turno propio de cada
+// combatiente (Bloque C.6), así que un enemigo emboscador que todavía no actuó sigue
+// sumando +999 de Velocidad en cada tick mientras espera su turno, y su CT se dispara sin
+// límite. Adelantar el CT directamente logra el mismo efecto narrativo (golpean antes de
+// que el party reaccione) sin dejar ningún modificador de Velocidad rezagado.
+func StartAmbushCombat(party *models.Party, enemies []*models.Enemy) bool {
+	return startCombat(party, enemies, true)
+}
+
+func startCombat(party *models.Party, enemies []*models.Enemy, ambush bool) bool {
 	fmt.Println("\n=======================================================")
 	if len(enemies) == 1 {
 		fmt.Println("⚔️  ¡UN ENEMIGO APARECE!  ⚔️")
@@ -60,84 +200,98 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 		m.ResetTriggerUses()
 	}
 
+	// Ya no hay rondas (Bloque C.7): actionCount cuenta acciones ejecutadas (una por cada
+	// turno de aliado o enemigo resuelto), no vueltas completas de la cola de iniciativa.
+	actionCount := 0
+	ct := newCTState()
+	if ambush {
+		for _, e := range enemies {
+			ct.values[e] = ctThreshold
+		}
+	}
+
 	// CONCURRENCIA EJEMPLO (Bloque 12 / Semana 7): patrón productor/consumidor por canal.
 	// StartCombat es el productor -- publica un CombatEvent por cada acción relevante del
 	// turno sin bloquearse en cómo se procesa -- y CombatLogger arranca su propia goroutine
 	// consumidora que los acumula en orden (ver game/combat_log.go). El defer usa una función
 	// literal para que el cierre y el resumen final corran sin importar por cuál de los tres
 	// finales de esta función se salga (huida, victoria o derrota).
-	turn := 1
-
 	logger := NewCombatLogger()
 	defer func() {
 		logger.Close()
-		fmt.Print(buildCombatSummary(turn, party.Members(), logger.History()))
+		fmt.Print(buildCombatSummary(actionCount, party.Members(), logger.History()))
 	}()
 
 	for !party.IsWiped() && anyAlive(enemies) {
-		fmt.Printf("\n--- RONDA %d ---\n", turn)
+		actors := combatActors(party, enemies)
+		actor := advanceToNextActor(ct, actors)
+		c := actor.combatant()
 
-		// Estado del party al empezar la ronda (Bloque B, Semana 8): se reimprime cada
-		// ronda, no solo al inicio del combate, para que el marcador [CAÍDO] (ver
-		// PrintCombatStatus) sea visible en cuanto alguien cae, no solo en el resumen final.
-		printPartyGroup(party)
+		printUpcomingTurns(previewUpcomingTurns(ct, actors, 8))
 
-		order := buildInitiativeOrder(party, enemies)
-		printInitiativeOrder(order)
-
-		for _, actor := range order {
-			c := actor.combatant()
-			if !c.IsAlive() {
-				continue // pudo haber caído antes en esta misma ronda
-			}
-
-			// El aturdimiento se captura ANTES de reducir la duración, para que un Stun
-			// aplicado en un turno anterior sí bloquee esta acción (y quede expirado
-			// para el turno siguiente).
-			stunned := c.HasStatus(models.StatusStun)
-			for _, msg := range c.TickStatusEffects() {
-				fmt.Println(" ", msg)
-			}
-			if !c.IsAlive() {
-				fmt.Printf(" 💀 ¡%s cae por un efecto de estado antes de poder actuar!\n", c.Name())
-				continue
-			}
-			if stunned {
-				fmt.Printf("😵 ¡%s está aturdido y no puede actuar este turno!\n", c.Name())
-				continue
-			}
-
-			if actor.ally != nil {
-				fled := runAllyTurn(actor.ally, party, enemies, turn, logger)
-				if fled {
-					logger.Log(turn, actor.ally.Name(), "Huye del combate junto al resto del party")
-					fmt.Println("\n🏃💨 ¡El party logra huir del combate!")
-					return false
-				}
-			} else {
-				target := selectEnemyTarget(party)
-				if target != nil {
-					if summoned := enemyTurn(actor.enemy, target, enemies, turn, logger); summoned != nil {
-						enemies = append(enemies, summoned)
-					}
-				}
-			}
-
-			// Verificar victoria/derrota inmediatamente tras cada acción, antes de que
-			// el resto de la cola de iniciativa siga actuando.
-			if !anyAlive(enemies) {
-				logger.Log(turn, "Sistema", "El party derrota a todos los enemigos")
-				reportVictory(party, enemies)
-				return true
-			}
-			if party.IsWiped() {
-				logger.Log(turn, "Sistema", "Todo el party cae en combate")
-				fmt.Println("\n💀 ¡TODO EL PARTY HA CAÍDO EN COMBATE!")
-				return false
-			}
+		// El aturdimiento se captura ANTES de reducir la duración, para que un Stun
+		// aplicado en un turno anterior sí bloquee esta acción (y quede expirado para el
+		// próximo turno propio). La duración de los efectos de estado se sigue
+		// descontando en el turno propio de cada combatiente (Bloque C.6): un personaje
+		// veloz gasta sus buffs/DoT en menos tiempo real, pero le duran los mismos
+		// turnos suyos.
+		stunned := c.HasStatus(models.StatusStun)
+		for _, msg := range c.TickStatusEffects() {
+			fmt.Println(" ", msg)
+		}
+		if !c.IsAlive() {
+			fmt.Printf(" 💀 ¡%s cae por un efecto de estado antes de poder actuar!\n", c.Name())
+			continue
+		}
+		if stunned {
+			fmt.Printf("😵 ¡%s está aturdido y no puede actuar este turno!\n", c.Name())
+			// Un turno aturdido igual consume un ciclo completo de CT (costo de una
+			// acción estándar): si no se descontara nada, el mismo combatiente
+			// quedaría listo de inmediato en el siguiente tick y monopolizaría la cola
+			// hasta que el Stun expire.
+			ct.spend(c, ctCostPhysicalAttack)
+			continue
 		}
 
-		turn++
+		if actor.ally != nil {
+			// Estado completo del party y los enemigos justo antes de que el jugador
+			// decida (Bloque B, Semana 8: el marcador [CAÍDO] debe ser visible en cuanto
+			// alguien cae) -- con CTB ya no hay "ronda" que marque cuándo reimprimirlo,
+			// así que se muestra antes de cada turno de aliado, el momento en que de
+			// verdad hace falta para elegir objetivo y acción.
+			printPartyGroup(party)
+			printEnemyGroup(enemies)
+			fled, cost := runAllyTurn(actor.ally, party, enemies, actionCount+1, logger)
+			if fled {
+				logger.Log(actionCount+1, actor.ally.Name(), "Huye del combate junto al resto del party")
+				fmt.Println("\n🏃💨 ¡El party logra huir del combate!")
+				return false
+			}
+			ct.spend(c, cost)
+		} else {
+			target := selectEnemyTarget(party)
+			if target != nil {
+				summoned, cost := enemyTurn(actor.enemy, target, enemies, actionCount+1, logger)
+				if summoned != nil {
+					enemies = append(enemies, summoned)
+				}
+				ct.spend(c, cost)
+			}
+		}
+		actionCount++
+
+		// Verificar victoria/derrota inmediatamente tras cada acción, antes de que el
+		// motor siga avanzando el reloj CT.
+		if !anyAlive(enemies) {
+			logger.Log(actionCount, "Sistema", "El party derrota a todos los enemigos")
+			reportVictory(party, enemies)
+			return true
+		}
+		if party.IsWiped() {
+			logger.Log(actionCount, "Sistema", "Todo el party cae en combate")
+			fmt.Println("\n💀 ¡TODO EL PARTY HA CAÍDO EN COMBATE!")
+			return false
+		}
 	}
 
 	return false
@@ -167,43 +321,6 @@ func consumeSigilo(attacker *models.Character, power int) int {
 	attacker.RemoveStatusEffectsOfKind(models.StatusFirstStrikeBonus)
 	fmt.Println(" 🥷 ¡Sigilo! El golpe sorpresa duplica el daño.")
 	return power * 2
-}
-
-// buildInitiativeOrder arma la cola de turnos de la ronda: todos los combatientes vivos
-// (aliados y enemigos mezclados) ordenados por Velocidad descendente. El desempate es
-// aleatorio — se baraja la lista antes de ordenar, así los empates de Velocidad no
-// dependen siempre de la posición original.
-func buildInitiativeOrder(party *models.Party, enemies []*models.Enemy) []initiativeActor {
-	actors := make([]initiativeActor, 0, len(party.Members())+len(enemies))
-	for _, m := range party.AliveMembers() {
-		actors = append(actors, initiativeActor{ally: m})
-	}
-	for _, e := range enemies {
-		if e.IsAlive() {
-			actors = append(actors, initiativeActor{enemy: e})
-		}
-	}
-
-	rand.Shuffle(len(actors), func(i, j int) { actors[i], actors[j] = actors[j], actors[i] })
-	sort.SliceStable(actors, func(i, j int) bool {
-		return actors[i].combatant().Speed() > actors[j].combatant().Speed()
-	})
-
-	return actors
-}
-
-// printInitiativeOrder muestra el orden de turnos calculado para la ronda -- el orden ya
-// deja claro quién es más veloz sin hace falta imprimir la Velocidad exacta de cada
-// enemigo (Bloque A, Semana 8: esa cifra ahora solo se revela Inspeccionando).
-func printInitiativeOrder(order []initiativeActor) {
-	fmt.Print("🎲 Orden de turnos: ")
-	for idx, actor := range order {
-		if idx > 0 {
-			fmt.Print(" → ")
-		}
-		fmt.Print(actor.combatant().Name())
-	}
-	fmt.Println()
 }
 
 // enemyEncounterLine arma la línea que anuncia a un enemigo al iniciar el combate (Bloque
@@ -406,7 +523,9 @@ func printTriggerMessages(messages []string) {
 // combate. Se alimenta enteramente del historial ya acumulado por el CombatLogger (Bloque
 // 12) -- no vuelve a tocar el motor de combate, solo suma los eventos de daño que
 // executePhysicalAttack, executeSpellAttack y enemyTurn ya registraron con LogDamage.
-func buildCombatSummary(totalTurns int, members []*models.Character, history []CombatEvent) string {
+// totalActions ya no cuenta rondas (Bloque C.7): con CTB no existen, así que cuenta
+// acciones individuales ejecutadas por cualquier combatiente.
+func buildCombatSummary(totalActions int, members []*models.Character, history []CombatEvent) string {
 	dealt := make(map[string]int, len(members))
 	received := make(map[string]int, len(members))
 	bestActor, bestTarget, bestDamage := "", "", 0
@@ -428,7 +547,7 @@ func buildCombatSummary(totalTurns int, members []*models.Character, history []C
 	}
 
 	var b strings.Builder
-	fmt.Fprintf(&b, "\n📋 --- RESUMEN DE COMBATE (%d turno(s)) ---\n", totalTurns)
+	fmt.Fprintf(&b, "\n📋 --- RESUMEN DE COMBATE (%d acción(es)) ---\n", totalActions)
 	for _, m := range members {
 		fmt.Fprintf(&b, " - %-12s | 💥 Daño infligido: %-4d | 🩹 Daño recibido: %d\n", m.Name(), dealt[m.Name()], received[m.Name()])
 	}
@@ -579,24 +698,26 @@ func resolveWaveLootParallel(party *models.Party, enemies []*models.Enemy) {
 
 // runAllyTurn muestra el menú de acción del personaje al que le toca actuar y ejecuta la
 // elección. Si el jugador cancela un submenú, se vuelve a mostrar el menú principal del
-// mismo personaje — el turno no avanza hasta que se ejecute una acción real. Retorna true si
-// el party logró huir (lo que termina el combate para todos de inmediato). logger recibe un
+// mismo personaje — el turno no avanza hasta que se ejecute una acción real. Retorna
+// (fled, cost): fled es true si el party logró huir (lo que termina el combate para todos
+// de inmediato); cost es el CT (Bloque C.4, Semana 8) que la acción ejecutada le descuenta
+// al personaje -- StartCombat lo resta de su contador CT tras el retorno. logger recibe un
 // evento por cada acción ejecutada con éxito (Bloque 12, ver game/combat_log.go).
-func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.Enemy, turn int, logger *CombatLogger) bool {
+func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.Enemy, turn int, logger *CombatLogger) (fled bool, cost int) {
 	printTriggerMessages(ally.FireTriggers(models.OnTurnStart, &models.TriggerContext{Owner: ally, Turn: turn}))
 
 	for {
 		fmt.Printf("\n👤 --- Turno de %s (%s, Nivel %d) ---\n", ally.Name(), ally.Class(), ally.Level())
 		models.PrintCombatStatus(ally)
 		fmt.Printf("🦵 Maná: %d/%d | 💰 Oro del party: %d\n", ally.MP(), ally.MaxMP(), party.Gold())
-		fmt.Println("1. ⚔️  Atacar con Arma")
-		fmt.Println("2. 🔮 Lanzar Hechizo")
-		fmt.Println("3. 🧪 Usar Consumible de la Mochila del Party")
-		fmt.Println("4. 🗡️  Cambiar Arma Equipada")
-		fmt.Println("5. 🛡️  Cambiar Armadura Equipada")
-		fmt.Println("6. 🏃 Huir del Combate (todo el party)")
+		fmt.Printf("1. ⚔️  Atacar con Arma (Costo: %d CT)\n", ctCostPhysicalAttack)
+		fmt.Println("2. 🔮 Lanzar Hechizo (Costo: según hechizo)")
+		fmt.Printf("3. 🧪 Usar Consumible de la Mochila del Party (Costo: %d CT)\n", ctCostConsumable)
+		fmt.Printf("4. 🗡️  Cambiar Arma Equipada (Costo: %d CT)\n", ctCostSwapEquipment)
+		fmt.Printf("5. 🛡️  Cambiar Armadura Equipada (Costo: %d CT)\n", ctCostSwapEquipment)
+		fmt.Printf("6. 🏃 Huir del Combate, todo el party (Costo si falla: %d CT)\n", ctCostFleeFailed)
 		if ally.CanInspect() {
-			fmt.Println("7. 🔍 Inspeccionar Enemigo (exclusivo de tu clase)")
+			fmt.Printf("7. 🔍 Inspeccionar Enemigo, exclusivo de tu clase (Costo: %d CT)\n", ctCostInspect)
 		}
 		fmt.Println("-------------------------------------------------------")
 		fmt.Print("¿Qué acción deseas tomar?: ")
@@ -630,30 +751,34 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 			executed = executePhysicalAttack(ally, enemies, turn, logger)
 			if executed {
 				logger.Log(turn, ally.Name(), "Ataca cuerpo a cuerpo con su arma equipada")
+				cost = ctCostPhysicalAttack
 			}
 		case 2:
-			executed = executeSpellAttack(ally, party, enemies, turn, logger)
+			executed, cost = executeSpellAttack(ally, party, enemies, turn, logger)
 			if executed {
 				logger.Log(turn, ally.Name(), "Lanza un hechizo")
 			}
 		case 3:
-			used, fled := executeUseItem(party)
-			if fled {
-				return true
+			used, fledNow := executeUseItem(party)
+			if fledNow {
+				return true, 0
 			}
 			executed = used
 			if executed {
 				logger.Log(turn, ally.Name(), "Usa un consumible de la mochila del party")
+				cost = ctCostConsumable
 			}
 		case 4:
 			executed = executeSwapWeapon(ally, party)
 			if executed {
 				logger.Log(turn, ally.Name(), "Cambia de arma equipada")
+				cost = ctCostSwapEquipment
 			}
 		case 5:
 			executed = executeSwapArmor(ally, party)
 			if executed {
 				logger.Log(turn, ally.Name(), "Cambia de armadura equipada")
+				cost = ctCostSwapEquipment
 			}
 		case 6:
 			// Huir — probabilidad base 40%, mejorable con el talento "Pies Ligeros" de
@@ -661,22 +786,24 @@ func runAllyTurn(ally *models.Character, party *models.Party, enemies []*models.
 			fleeChance := math.Min(0.40+float64(ally.FleetFootedPercent())/100.0, 0.95)
 			if rand.Float64() < fleeChance {
 				fmt.Println("🏃💨 ¡Lograste abrir un camino para huir!")
-				return true
+				return true, 0
 			}
 			fmt.Println("❌ ¡Intentaste huir pero el enemigo les bloqueó el paso!")
 			executed = true
+			cost = ctCostFleeFailed
 		case 7:
 			if ally.CanInspect() {
 				executed = executeInspect(enemies, party.Bestiary())
 				if executed {
 					logger.Log(turn, ally.Name(), "Inspecciona a un enemigo")
+					cost = ctCostInspect
 				}
 			}
 			// Clase sin acceso a Inspeccionar: opción inválida, no consume el turno.
 		}
 
 		if executed {
-			return false
+			return false, cost
 		}
 		// Elección inválida o submenú cancelado: se repite el turno del mismo personaje.
 	}
@@ -759,15 +886,32 @@ func applyWeaponEffect(attacker *models.Character, enemy *models.Enemy, weapon *
 	}
 }
 
-// executeSpellAttack permite seleccionar y lanzar un hechizo.
-// Recibe el party porque los hechizos de Curación y de Buff se lanzan sobre un ALIADO
-// elegido, no forzosamente sobre quien los lanza: el Mago Blanco existe para curar a sus
-// compañeros, no a sí mismo.
-func executeSpellAttack(attacker *models.Character, party *models.Party, enemies []*models.Enemy, turn int, logger *CombatLogger) bool {
+// spellActionCost mapea el tipo de un hechizo al costo de CT que le cuesta lanzarlo
+// (Bloque C.4, Semana 8): soporte (curación, buff, Pacto Oscuro, Resurrección) cuesta
+// menos que ofensivo (daño, debuff, DoT, drenaje), y los hechizos de riesgo (Risky*,
+// Gamble) son los más caros de todos -- coherente con que también son los más
+// devastadores.
+func spellActionCost(spellType models.SpellType) int {
+	switch spellType {
+	case models.SpellHeal, models.SpellBuff, models.SpellHPToMP, models.SpellRevive:
+		return ctCostSupportSpell
+	case models.SpellRiskyPhysical, models.SpellRiskyMagic, models.SpellGamble:
+		return ctCostRiskySpell
+	default: // SpellDamage, SpellDebuff, SpellDoT, SpellDrain
+		return ctCostDamageSpell
+	}
+}
+
+// executeSpellAttack permite seleccionar y lanzar un hechizo. Recibe el party porque los
+// hechizos de Curación y de Buff se lanzan sobre un ALIADO elegido, no forzosamente sobre
+// quien los lanza: el Mago Blanco existe para curar a sus compañeros, no a sí mismo.
+// Retorna (executed, cost): cost es el CT que consume el hechizo lanzado (spellActionCost),
+// 0 si el hechizo se canceló o falló antes de resolverse.
+func executeSpellAttack(attacker *models.Character, party *models.Party, enemies []*models.Enemy, turn int, logger *CombatLogger) (bool, int) {
 	spells := attacker.Spells()
 	if len(spells) == 0 {
 		fmt.Println("🚫 No conoces ningún hechizo.")
-		return false
+		return false, 0
 	}
 
 	fmt.Println("\n--- HECHIZOS CONOCIDOS ---")
@@ -781,7 +925,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 	fmt.Scan(&choice)
 
 	if choice < 1 || choice > len(spells) {
-		return false
+		return false, 0
 	}
 
 	selectedSpell := spells[choice-1]
@@ -791,7 +935,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 	if selectedSpell.SpellType() != models.SpellHPToMP {
 		if err := attacker.SpendMP(selectedSpell.MPCost()); err != nil {
 			fmt.Printf("❌ %s\n", err)
-			return false
+			return false, 0
 		}
 	}
 
@@ -800,7 +944,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		targets, multiplier := spellTargets(enemies, selectedSpell)
 		if targets == nil {
 			attacker.RestoreMP(selectedSpell.MPCost()) // se cancela el hechizo, se devuelve el maná
-			return false
+			return false, 0
 		}
 		for _, target := range targets {
 			attackPower := int(float64(attacker.EffectiveMagicAttack()+selectedSpell.Power()) * multiplier)
@@ -823,7 +967,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		targets, multiplier := spellTargets(enemies, selectedSpell)
 		if targets == nil {
 			attacker.RestoreMP(selectedSpell.MPCost())
-			return false
+			return false, 0
 		}
 		for _, target := range targets {
 			attackPower := int(float64(attacker.EffectiveMagicAttack()+selectedSpell.Power()) * multiplier)
@@ -849,7 +993,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		targets, multiplier := spellAllyTargets(party, selectedSpell)
 		if targets == nil {
 			attacker.RestoreMP(selectedSpell.MPCost()) // se cancela el hechizo, se devuelve el maná
-			return false
+			return false, 0
 		}
 		for _, target := range targets {
 			healAmount := int(float64(selectedSpell.Power()+attacker.EffectiveMagicAttack()) * multiplier)
@@ -866,7 +1010,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		targets, multiplier := spellAllyTargets(party, selectedSpell)
 		if targets == nil {
 			attacker.RestoreMP(selectedSpell.MPCost())
-			return false
+			return false, 0
 		}
 		magnitude := int(float64(selectedSpell.Power()) * multiplier)
 		// Talento "Llama Persistente" (Bloque 7): extiende la duración de los efectos que
@@ -886,7 +1030,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		targets, multiplier := spellTargets(enemies, selectedSpell)
 		if targets == nil {
 			attacker.RestoreMP(selectedSpell.MPCost())
-			return false
+			return false, 0
 		}
 		magnitude := int(float64(selectedSpell.Power()) * multiplier)
 		// Talento "Llama Persistente" (Bloque 7): extiende la duración de los efectos de
@@ -901,7 +1045,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		targets, multiplier := spellTargets(enemies, selectedSpell)
 		if targets == nil {
 			attacker.RestoreMP(selectedSpell.MPCost())
-			return false
+			return false, 0
 		}
 		magnitude := int(float64(selectedSpell.Power()) * multiplier)
 		duration := selectedSpell.Duration() + attacker.StatusDurationBonus()
@@ -914,7 +1058,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		target := selectTarget(enemies)
 		if target == nil {
 			attacker.RestoreMP(selectedSpell.MPCost())
-			return false
+			return false, 0
 		}
 
 		variance := 0.85 + (rand.Float64() * 0.30)
@@ -942,7 +1086,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		target := selectTarget(enemies)
 		if target == nil {
 			attacker.RestoreMP(selectedSpell.MPCost())
-			return false
+			return false, 0
 		}
 
 		attackPower := attacker.EffectiveMagicAttack() + selectedSpell.Power()
@@ -967,7 +1111,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		hpCost := selectedSpell.HPCost()
 		if attacker.HP() <= hpCost {
 			fmt.Println("❌ No tienes suficiente Vida para pagar el Pacto Oscuro.")
-			return false
+			return false, 0
 		}
 		attacker.TakeDamage(hpCost)
 		mpGained := hpCost / 2
@@ -978,7 +1122,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		target := selectTarget(enemies)
 		if target == nil {
 			attacker.RestoreMP(selectedSpell.MPCost())
-			return false
+			return false, 0
 		}
 
 		if rand.Intn(100) < 50 {
@@ -1000,12 +1144,12 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		if target == nil {
 			attacker.RestoreMP(selectedSpell.MPCost())
 			fmt.Println("🚫 No hay ningún aliado caído a quien revivir.")
-			return false
+			return false, 0
 		}
 		if err := target.Revive(selectedSpell.Power()); err != nil {
 			attacker.RestoreMP(selectedSpell.MPCost())
 			fmt.Printf("❌ %s\n", err)
-			return false
+			return false, 0
 		}
 		fmt.Printf("🕊️ ¡%s invoca %s! %s vuelve a levantarse con %d%% de su Vida máxima.\n", attacker.Name(), selectedSpell.Name(), target.Name(), selectedSpell.Power())
 		logger.Log(turn, attacker.Name(), fmt.Sprintf("Revive a %s con %s (%d%% Vida)", target.Name(), selectedSpell.Name(), selectedSpell.Power()))
@@ -1013,7 +1157,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 
 	printTriggerMessages(attacker.FireTriggers(models.OnSpellCast, &models.TriggerContext{Owner: attacker, Turn: turn}))
 
-	return true
+	return true, spellActionCost(selectedSpell.SpellType())
 }
 
 // spellTargets resuelve a quién golpea un hechizo dirigido a enemigos (Bloque 5): si tiene
@@ -1264,6 +1408,21 @@ func executeSwapArmor(attacker *models.Character, party *models.Party) bool {
 	return true
 }
 
+// enemyMoveCost mapea el tipo de movimiento elegido por la IA enemiga al costo de CT que
+// le cuesta usarlo (Bloque C.4, Semana 8): mismo criterio de tarifas que spellActionCost,
+// aplicado a EnemyMove.Kind() en vez de a Spell.SpellType() -- un ataque físico cuesta lo
+// mismo lo use un aliado o un enemigo.
+func enemyMoveCost(kind string) int {
+	switch kind {
+	case models.MoveKindPhysical:
+		return ctCostPhysicalAttack
+	case models.MoveKindBuff, models.MoveKindHeal:
+		return ctCostSupportSpell
+	default: // MoveKindMagic, MoveKindDebuff, MoveKindSummon
+		return ctCostDamageSpell
+	}
+}
+
 // enemyTurn ejecuta el turno de IA de un enemigo: elige uno de sus movimientos (ataque
 // físico, ataque mágico elemental, auto-buff, debuff al objetivo, curar a un aliado o
 // invocar refuerzos) según su peso relativo. A diferencia del resto del motor de combate,
@@ -1273,10 +1432,12 @@ func executeSwapArmor(attacker *models.Character, party *models.Party) bool {
 // (ApplyDamage, PrintCombatStatus) siguen operando sobre Combatant. allies es la oleada
 // enemiga completa (Bloque 8): la necesitan Curar e Invocar, que actúan sobre el propio
 // bando en vez de atacar al party. logger recibe un evento con el movimiento elegido
-// (Bloque 12). Retorna el enemigo invocado si el movimiento elegido fue de Invocación (nil
-// en cualquier otro caso), para que StartCombat lo sume a la oleada.
-func enemyTurn(attacker *models.Enemy, defender models.Combatant, allies []*models.Enemy, turn int, logger *CombatLogger) *models.Enemy {
+// (Bloque 12). Retorna (summoned, cost): summoned es el enemigo invocado si el movimiento
+// elegido fue de Invocación (nil en cualquier otro caso), para que StartCombat lo sume a
+// la oleada; cost es el CT (Bloque C.4) que el movimiento le descuenta al atacante.
+func enemyTurn(attacker *models.Enemy, defender models.Combatant, allies []*models.Enemy, turn int, logger *CombatLogger) (*models.Enemy, int) {
 	move := attacker.ChooseMove()
+	cost := enemyMoveCost(move.Kind())
 	fmt.Printf("\n👾 %s se prepara para usar [%s]...\n", attacker.Name(), move.Name())
 	logger.Log(turn, attacker.Name(), fmt.Sprintf("Usa [%s]", move.Name()))
 
@@ -1327,10 +1488,10 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant, allies []*mode
 		}
 		summoned := models.SummonEsbirro()
 		fmt.Printf("💀 ¡%s invoca a %s para reforzar sus filas!\n", attacker.Name(), summoned.Name())
-		return summoned
+		return summoned, cost
 	}
 
-	return nil
+	return nil, cost
 }
 
 // lowestHPAliveEnemy busca, entre los aliados vivos de un enemigo, a quien tenga menor
