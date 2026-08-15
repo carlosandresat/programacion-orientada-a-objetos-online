@@ -321,11 +321,17 @@ func ResolveFlee(state *CombatState, ally *Character) ActionResult {
 }
 
 // ResolveInspect es la habilidad exclusiva de Mago Blanco y Paladín (Bloque 5): revela toda
-// la información táctica del enemigo elegido y la registra en el Bestiario (Bloque A).
-func ResolveInspect(state *CombatState, action CombatAction) ActionResult {
+// la información táctica del enemigo elegido y la registra en el Bestiario (Bloque A). La
+// restricción de clase se valida aquí, no solo en el menú de la consola (que ya la esconde
+// para el resto de clases): el motor es la única barrera real una vez que un cliente
+// distinto de la consola pueda construir un CombatAction directamente (Bloque E).
+func ResolveInspect(state *CombatState, ally *Character, action CombatAction) ActionResult {
+	if !ally.CanInspect() {
+		return ActionResult{Events: []CombatEvent{{Message: "🚫 Tu clase no puede Inspeccionar enemigos."}}}
+	}
 	target, ok := enemyTargetFromIndex(state, action.EnemyTargetIndex)
 	if !ok {
-		return ActionResult{}
+		return ActionResult{Events: []CombatEvent{{Message: "🚫 Objetivo inválido para Inspeccionar."}}}
 	}
 
 	events := []CombatEvent{{Message: fmt.Sprintf("🔍 --- INSPECCIÓN: %s ---", target.Name())}}

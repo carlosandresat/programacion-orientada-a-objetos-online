@@ -386,8 +386,8 @@ func resolveAllyAction(state *CombatState, ally *Character, action CombatAction)
 	case ActionFlee:
 		return ResolveFlee(state, ally)
 	case ActionInspect:
-		return ResolveInspect(state, action)
+		return ResolveInspect(state, ally, action)
 	default:
-		return ActionResult{}
+		return ActionResult{Events: []CombatEvent{{Message: "❌ Acción desconocida."}}}
 	}
 }
