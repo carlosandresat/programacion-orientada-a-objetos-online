@@ -17,7 +17,7 @@
 - [x] **Bloque C** — Velocidad: CTB con costo de acción ⚠️
 - [x] **Bloque D** — Motor de combate sin consola 🔑
 - [x] **Bloque E** — API HTTP y sala de combate
-- [ ] **Bloque F** — Frontend web
+- [x] **Bloque F** — Frontend web
 - [ ] **Bloque G** — Generador de partidas pre-hechas *(independiente, puede ir en paralelo)*
 - [ ] **Bloque H** — Despliegue: túnel + nube
 - [ ] **Bloque I** — Documentación final
