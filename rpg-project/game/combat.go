@@ -77,6 +77,11 @@ func StartCombat(party *models.Party, enemies []*models.Enemy) bool {
 	for !party.IsWiped() && anyAlive(enemies) {
 		fmt.Printf("\n--- RONDA %d ---\n", turn)
 
+		// Estado del party al empezar la ronda (Bloque B, Semana 8): se reimprime cada
+		// ronda, no solo al inicio del combate, para que el marcador [CAÍDO] (ver
+		// PrintCombatStatus) sea visible en cuanto alguien cae, no solo en el resumen final.
+		printPartyGroup(party)
+
 		order := buildInitiativeOrder(party, enemies)
 		printInitiativeOrder(order)
 
@@ -214,12 +219,12 @@ func enemyEncounterLine(e *models.Enemy, bestiary *models.Bestiary) string {
 		e.Name(), e.Element())
 }
 
-// printPartyGroup muestra el estado de todos los miembros vivos del party
+// printPartyGroup muestra el estado de todos los miembros del party, vivos o caídos (Bloque
+// B, Semana 8): antes filtraba a solo los vivos, así que un aliado caído desaparecía de la
+// barra de estado sin dejar rastro -- PrintCombatStatus ya marca [CAÍDO] a quien esté a 0 HP.
 func printPartyGroup(party *models.Party) {
 	for _, m := range party.Members() {
-		if m.IsAlive() {
-			models.PrintCombatStatus(m)
-		}
+		models.PrintCombatStatus(m)
 	}
 }
 
@@ -270,6 +275,50 @@ func selectTarget(enemies []*models.Enemy) *models.Enemy {
 		return nil
 	}
 	return alive[choice-1]
+}
+
+// selectFallenAllyTarget pide elegir a un aliado CAÍDO como objetivo (Bloque B, Semana 8):
+// lo opuesto de selectAllyTarget, para un ítem o hechizo de resurrección. Si solo hay uno
+// caído, lo retorna directo sin preguntar; si no hay ninguno, retorna nil.
+func selectFallenAllyTarget(party *models.Party) *models.Character {
+	fallen := make([]*models.Character, 0)
+	for _, m := range party.Members() {
+		if !m.IsAlive() {
+			fallen = append(fallen, m)
+		}
+	}
+	if len(fallen) == 0 {
+		return nil
+	}
+	if len(fallen) == 1 {
+		return fallen[0]
+	}
+
+	fmt.Println("\n--- ELIGE ALIADO CAÍDO A REVIVIR ---")
+	for idx, m := range fallen {
+		fmt.Printf(" [%d] %s (%s, Nivel %d)\n", idx+1, m.Name(), m.Class(), m.Level())
+	}
+	fmt.Print("Selecciona el número de objetivo: ")
+
+	var choice int
+	fmt.Scan(&choice)
+
+	if choice < 1 || choice > len(fallen) {
+		return nil
+	}
+	return fallen[choice-1]
+}
+
+// checkAllyFall imprime un mensaje explícito la primera vez que un aliado llega a 0 HP en
+// combate (Bloque B, Semana 8): antes desaparecía en silencio de la cola de iniciativa sin
+// ningún aviso. defender puede ser el aliado o el enemigo que acaba de golpear -- solo un
+// *models.Character caído dispara el mensaje.
+func checkAllyFall(defender models.Combatant) {
+	ally, ok := defender.(*models.Character)
+	if !ok || ally.IsAlive() {
+		return
+	}
+	fmt.Printf("\n💀 ¡%s ha caído en combate!\n", ally.Name())
 }
 
 // selectAllyTarget pide elegir a un aliado vivo como objetivo (por ejemplo, sobre quién
@@ -441,6 +490,9 @@ func reportVictory(party *models.Party, enemies []*models.Enemy) {
 	resolveWaveLootParallel(party, enemies)
 
 	members := party.Members()
+	// Un personaje caído no recibe XP y no cuenta como divisor del reparto (Bloque B,
+	// Semana 8): antes cobraba igual que quien sí siguió peleando.
+	aliveMembers := party.AliveMembers()
 
 	// Talento "Botín Afortunado" (Bloque 7): cada miembro que lo tenga suma su % al bono de
 	// Oro crudo de la oleada, antes de sumarlo al fondo común del party.
@@ -456,8 +508,8 @@ func reportVictory(party *models.Party, enemies []*models.Enemy) {
 
 	bonusMultiplier := party.XPBonusMultiplier()
 	xpPerMember := 0
-	if len(members) > 0 {
-		xpPerMember = int(float64(totalXP) / float64(len(members)) * bonusMultiplier)
+	if len(aliveMembers) > 0 {
+		xpPerMember = int(float64(totalXP) / float64(len(aliveMembers)) * bonusMultiplier)
 	}
 
 	fmt.Printf("💰 Recompensa total: +%d Oro al fondo del party\n", totalGold)
@@ -476,7 +528,7 @@ func reportVictory(party *models.Party, enemies []*models.Enemy) {
 
 	party.AddGold(totalGold)
 
-	for _, member := range members {
+	for _, member := range aliveMembers {
 		leveledUp := member.GainXP(xpPerMember)
 		if leveledUp {
 			fmt.Printf("🌟 ¡%s alcanzó el NIVEL %d!\n", member.Name(), member.Level())
@@ -881,6 +933,7 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		selfDamage := (attacker.MaxHP() * selectedSpell.SelfHPPercent()) / 100
 		attacker.TakeDamage(selfDamage)
 		fmt.Printf("🩸 ¡El filo cobra su precio! %s se autoinflige %d de daño (%d%% de su Vida máxima).\n", attacker.Name(), selfDamage, selectedSpell.SelfHPPercent())
+		checkAllyFall(attacker)
 
 		checkBossPhase(target)
 		fireEnemyDefeatedTriggers(attacker, target, turn)
@@ -941,6 +994,21 @@ func executeSpellAttack(attacker *models.Character, party *models.Party, enemies
 		} else {
 			fmt.Printf("🎲 ¡%s apuesta todo con %s... y FALLA POR COMPLETO! No ocurre nada.\n", attacker.Name(), selectedSpell.Name())
 		}
+
+	case models.SpellRevive:
+		target := selectFallenAllyTarget(party)
+		if target == nil {
+			attacker.RestoreMP(selectedSpell.MPCost())
+			fmt.Println("🚫 No hay ningún aliado caído a quien revivir.")
+			return false
+		}
+		if err := target.Revive(selectedSpell.Power()); err != nil {
+			attacker.RestoreMP(selectedSpell.MPCost())
+			fmt.Printf("❌ %s\n", err)
+			return false
+		}
+		fmt.Printf("🕊️ ¡%s invoca %s! %s vuelve a levantarse con %d%% de su Vida máxima.\n", attacker.Name(), selectedSpell.Name(), target.Name(), selectedSpell.Power())
+		logger.Log(turn, attacker.Name(), fmt.Sprintf("Revive a %s con %s (%d%% Vida)", target.Name(), selectedSpell.Name(), selectedSpell.Power()))
 	}
 
 	printTriggerMessages(attacker.FireTriggers(models.OnSpellCast, &models.TriggerContext{Owner: attacker, Turn: turn}))
@@ -1064,13 +1132,25 @@ func executeUseItem(party *models.Party) (bool, bool) {
 		return false, false
 	}
 
-	target := selectAllyTarget(party)
-	if target == nil {
-		return false, false
-	}
-
 	realIdx := consumables[choice-1]
 	selectedItem := bag[realIdx]
+
+	// Un ítem de resurrección se elige entre los caídos, no entre los vivos (Bloque B,
+	// Semana 8) -- lo opuesto de cualquier otro consumible.
+	var target *models.Character
+	if selectedItem.EffectType() == models.EffectRevive {
+		target = selectFallenAllyTarget(party)
+		if target == nil {
+			fmt.Println("🚫 No hay ningún aliado caído a quien revivir.")
+			return false, false
+		}
+	} else {
+		target = selectAllyTarget(party)
+		if target == nil {
+			return false, false
+		}
+	}
+
 	guaranteedFlee := selectedItem.EffectType() == models.EffectGuaranteedFlee
 
 	item, err := party.RemoveFromBag(realIdx)
@@ -1211,6 +1291,7 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant, allies []*mode
 		}
 		logger.LogDamage(turn, attacker.Name(), defender.Name(), finalDamage, false, "Ataque físico enemigo")
 		fireDamageTakenTriggers(defender, attacker, finalDamage, models.MoveKindPhysical, turn)
+		checkAllyFall(defender)
 
 	case models.MoveKindMagic:
 		attackPower := attacker.MagicAttack() + move.Power()
@@ -1221,6 +1302,7 @@ func enemyTurn(attacker *models.Enemy, defender models.Combatant, allies []*mode
 		}
 		logger.LogDamage(turn, attacker.Name(), defender.Name(), finalDamage, false, "Ataque mágico enemigo")
 		fireDamageTakenTriggers(defender, attacker, finalDamage, models.MoveKindMagic, turn)
+		checkAllyFall(defender)
 
 	case models.MoveKindBuff:
 		attacker.AddStatusEffect(models.NewStatusEffect(move.Name(), move.StatusKind(), move.Element(), move.Power(), move.Duration()))
