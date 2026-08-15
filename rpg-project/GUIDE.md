@@ -36,11 +36,16 @@ propia, cuando quieras), abrir el Inventario y Equipamiento del party, visitar l
 Tienda, ver las Estadísticas del party, revisar las Misiones, o gestionar tu
 Roster y Party (crear más personajes, cambiar quién está activo).
 
-En combate, la Velocidad de cada combatiente —aliados y enemigos mezclados—
-decide el orden de turno en cada ronda. En tu turno eliges entre: Atacar con
+El combate usa **CTB** (Charge Time Battle, ver
+[El sistema de 4 estadísticas + Velocidad](#el-sistema-de-4-estadísticas--velocidad)):
+ya no hay rondas, cada combatiente acumula su propio contador de turno y actúa
+en cuanto lo completa, así que un personaje veloz actúa más veces que uno
+lento en el mismo lapso, no solo antes. En tu turno eliges entre: Atacar con
 Arma, Lanzar Hechizo, Usar Consumible de la mochila del party, Cambiar Arma,
 Cambiar Armadura, Huir (40% de probabilidad base, mejorable con el talento Pies
-Ligeros, tope 95%) o, si tu clase lo permite, Inspeccionar a un enemigo.
+Ligeros, tope 95%) o, si tu clase lo permite, Inspeccionar a un enemigo. Cada
+acción tiene su propio costo, así que las más baratas (Inspeccionar, usar un
+objeto) te devuelven el turno antes que un ataque o un hechizo.
 
 ---
 
@@ -48,13 +53,20 @@ Ligeros, tope 95%) o, si tu clase lo permite, Inspeccionar a un enemigo.
 
 | Clase | Vida | Maná | Atq. Físico | Atq. Mágico | Def. Física | Def. Mágica | Vel | Oro inicial | Nicho | Carencia deliberada |
 |---|---|---|---|---|---|---|---|---|---|---|
-| ⚔️ Warrior | 130 | 25 | 22 | 3 | 11 | 4 | 8 | 50 | Daño físico sostenido | Sin curación ni magia útil |
-| 🗡️ Rogue | 95 | 45 | 18 | 6 | 6 | 5 | 16 | 60 | Actúa primero, debuffs | Frágil, sin curación |
-| 🛡️ Paladín | 145 | 50 | 14 | 10 | 14 | 12 | 6 | 70 | Tanque-soporte, Light | Mata muy lento |
-| ✨ Mago Blanco | 80 | 100 | 3 | 14 | 4 | 12 | 10 | 75 | Curación, buffs, Light | Casi no hace daño |
-| 🔮 Mago Negro | 70 | 95 | 3 | 24 | 3 | 8 | 9 | 75 | Daño mágico puro | De cristal: 2 golpes y cae |
-| 💀 Nigromante | 65 | 85 | 5 | 18 | 4 | 9 | 8 | 65 | DoT, drenaje, Dark | El HP más bajo del juego |
-| 🏹 Cazador | 105 | 40 | 20 | 8 | 7 | 6 | 14 | 60 | Físico rápido + utilidad | Sin curación, defensa baja |
+| ⚔️ Warrior | 130 | 25 | 22 | 3 | 11 | 4 | 10 | 50 | Daño físico sostenido | Sin curación ni magia útil |
+| 🗡️ Rogue | 95 | 45 | 18 | 6 | 6 | 5 | 18 | 60 | Actúa más veces, debuffs | Frágil, sin curación |
+| 🛡️ Paladín | 145 | 50 | 14 | 10 | 14 | 12 | 8 | 70 | Tanque-soporte, Light | Mata muy lento |
+| ✨ Mago Blanco | 80 | 100 | 3 | 14 | 4 | 12 | 12 | 75 | Curación, buffs, Light | Casi no hace daño |
+| 🔮 Mago Negro | 70 | 95 | 3 | 24 | 3 | 8 | 11 | 75 | Daño mágico puro | De cristal: 2 golpes y cae |
+| 💀 Nigromante | 65 | 85 | 5 | 18 | 4 | 9 | 10 | 65 | DoT, drenaje, Dark | El HP más bajo del juego |
+| 🏹 Cazador | 105 | 40 | 20 | 8 | 7 | 6 | 16 | 60 | Físico rápido + utilidad | Sin curación, defensa baja |
+
+Rango de Velocidad de personajes: **8 (Paladín) a 18 (Rogue)** — el Rogue actúa
+poco más del doble de veces que el Paladín en la misma ventana de tiempo (ver
+CTB abajo). Antes de la Semana 8 este rango era más estrecho (6-16) pero los
+enemigos sí escalaban Velocidad con el nivel sin límite, así que a partir de
+nivel ~4 el party ya perdía la iniciativa sistemáticamente; ahora la Velocidad
+de los enemigos también es un rasgo fijo (ver [Bestiario](#bestiario)).
 
 Las carencias son **intencionales**: lo que una clase no puede hacer es tan parte
 de su identidad como lo que sí. Solo **Mago Blanco** y **Paladín** arrancan con
@@ -93,8 +105,9 @@ El Ataque y la Defensa están separados en **Física** y **Mágica**:
   objetivo.
 - **Defensa Física** / **Defensa Mágica** — reducen el daño físico/mágico
   recibido respectivamente.
-- **Velocidad** — decide, mezclando aliados y enemigos, el orden de turno de
-  cada ronda de combate (desempate aleatorio).
+- **Velocidad** — decide, mezclando aliados y enemigos, **cuántas veces**
+  actúa cada uno mientras dura el combate (ver CTB abajo), no solo quién va
+  primero.
 
 Tu Ataque Físico efectivo suma tu arma equipada; tu Ataque Mágico efectivo suma
 el efecto ✨ *BoostMagic* de tu arma/armadura si la tienen; tu Defensa Física
@@ -102,6 +115,42 @@ efectiva suma tu armadura equipada; tu Defensa Mágica efectiva suma el efecto
 🌀 *MagicDefense* de tu armadura si la tiene; tu Velocidad efectiva suma el
 efecto 🏃 *SpeedBoost* de tu accesorio si lo tiene. El daño siempre tiene un
 piso de 1, y luego se multiplica por el modificador elemental.
+
+### Cómo funciona el CTB (Charge Time Battle)
+
+Cada combatiente tiene un contador **CT** que empieza en 0 y sube, tick a
+tick, tantos puntos como su Velocidad. En cuanto un combatiente cruza 100,
+actúa; al terminar su acción se le descuenta el **costo CT** de esa acción
+(tabla abajo) y **el excedente se conserva** — no se reinicia a 0. El
+resultado directo: Velocidad 18 actúa el doble de veces que Velocidad 9 en la
+misma ventana de tiempo, mientras que en un sistema por rondas solo
+significaría "pegas primero".
+
+| Acción | Costo CT |
+|---|---|
+| 🔍 Inspeccionar | 50 |
+| 🧪 Usar consumible / 🗡️ 🛡️ Cambiar arma o armadura | 70 |
+| ⚔️ Ataque físico con arma | 100 |
+| 🏃 Huir (fallido) | 100 |
+| 💖 Hechizo de curación, buff o resurrección | 110 |
+| ☠️ Hechizo de daño, debuff o DoT | 120 |
+| 🎲 Hechizos de riesgo (RiskyPhysical, RiskyMagic, Gamble) | 140 |
+
+Inspeccionar cuesta media acción a propósito: como solo revela información
+(ver [Bestiario](#bestiario)), un costo bajo evita que se sienta como un turno
+perdido. Los hechizos de riesgo son los más caros porque también son los más
+devastadores.
+
+La barra **"🎲 Próximos turnos"** que aparece antes de cada acción simula
+~8 acciones hacia adelante (asumiendo que todos gastan un ataque estándar) para
+que el orden nunca se sienta arbitrario — es una previsualización, no una
+promesa exacta: el costo real de tu próxima acción depende de lo que elijas.
+
+**Duraciones y personajes veloces:** los efectos de estado (buffs, debuffs,
+DoT) se siguen descontando en tu propio turno, no en el reloj global. Esto
+tiene una consecuencia real: un personaje veloz "gasta" sus turnos más rápido
+en tiempo real, así que un DoT de 3 turnos le hace más daño total (en menos
+tiempo) que a uno lento — la Velocidad no es gratis en ningún sentido.
 
 ---
 
@@ -363,6 +412,12 @@ de refuerzo táctico).
 Los enemigos comunes se generan al nivel promedio del party y, fuera de una
 emboscada, un ~30% de los combates es una oleada de 2 en vez de 1v1. Muchos
 sueltan botín propio (armas, pociones, armaduras) además del Oro y XP fijos.
+
+Vida, Ataque y Defensa escalan con el nivel del enemigo, pero la **Velocidad
+es un rasgo fijo** de cada especie (rango 6-18 en enemigos comunes, 10-16 en
+jefes) — no sube con el nivel. Antes sí escalaba, y eso convertía a cualquier
+enemigo de nivel alto en una máquina de turnos bajo CTB (ver
+[El sistema de 4 estadísticas + Velocidad](#el-sistema-de-4-estadísticas--velocidad)).
 
 ---
 
