@@ -129,7 +129,7 @@ func checkAllyFallEvent(defender Combatant) (CombatEvent, bool) {
 	if !ok || ally.IsAlive() {
 		return CombatEvent{}, false
 	}
-	return CombatEvent{Message: fmt.Sprintf("💀 ¡%s ha caído en combate!", ally.Name())}, true
+	return CombatEvent{Message: fmt.Sprintf("\n💀 ¡%s ha caído en combate!", ally.Name())}, true
 }
 
 // ==================================================

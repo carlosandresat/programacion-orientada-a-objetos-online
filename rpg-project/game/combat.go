@@ -483,13 +483,14 @@ func promptSwapAction(party *models.Party, member *models.Character, kind models
 	var (
 		header  string
 		empty   string
+		prompt  string
 		matches func(models.Item) bool
 	)
 	if kind == models.ActionSwapWeapon {
-		header, empty = "--- ARMAS DISPONIBLES EN LA MOCHILA DEL PARTY ---", "🚫 No hay otras armas en la mochila del party."
+		header, empty, prompt = "--- ARMAS DISPONIBLES EN LA MOCHILA DEL PARTY ---", "🚫 No hay otras armas en la mochila del party.", "Selecciona arma a equipar: "
 		matches = models.Item.IsWeapon
 	} else {
-		header, empty = "--- ARMADURAS DISPONIBLES EN LA MOCHILA DEL PARTY ---", "🚫 No hay otras armaduras en la mochila del party."
+		header, empty, prompt = "--- ARMADURAS DISPONIBLES EN LA MOCHILA DEL PARTY ---", "🚫 No hay otras armaduras en la mochila del party.", "Selecciona armadura a equipar: "
 		matches = models.Item.IsArmor
 	}
 
@@ -508,7 +509,7 @@ func promptSwapAction(party *models.Party, member *models.Character, kind models
 		return models.CombatAction{}, false
 	}
 	fmt.Println(" [0] Cancelar")
-	fmt.Print("Selecciona objeto a equipar: ")
+	fmt.Print(prompt)
 
 	var choice int
 	fmt.Scan(&choice)
