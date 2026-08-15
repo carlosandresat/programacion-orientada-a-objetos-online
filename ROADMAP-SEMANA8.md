@@ -13,7 +13,7 @@
 ## Progreso
 
 - [x] **Bloque A** — Información del enemigo y Bestiario
-- [ ] **Bloque B** — Muerte, resurrección y consecuencias
+- [x] **Bloque B** — Muerte, resurrección y consecuencias
 - [ ] **Bloque C** — Velocidad: CTB con costo de acción ⚠️
 - [ ] **Bloque D** — Motor de combate sin consola 🔑
 - [ ] **Bloque E** — API HTTP y sala de combate
