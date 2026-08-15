@@ -227,7 +227,7 @@ func startCombat(party *models.Party, enemies []*models.Enemy, ambush bool) bool
 		actor := advanceToNextActor(ct, actors)
 		c := actor.combatant()
 
-		printUpcomingTurns(previewUpcomingTurns(ct, actors, 8))
+		printUpcomingTurns(previewUpcomingTurns(ct, actors, c, 8))
 
 		// El aturdimiento se captura ANTES de reducir la duración, para que un Stun
 		// aplicado en un turno anterior sí bloquee esta acción (y quede expirado para el
@@ -239,21 +239,26 @@ func startCombat(party *models.Party, enemies []*models.Enemy, ambush bool) bool
 		for _, msg := range c.TickStatusEffects() {
 			fmt.Println(" ", msg)
 		}
-		if !c.IsAlive() {
+
+		// La comprobación de victoria/derrota (más abajo) corre incondicionalmente al
+		// final de cada iteración, sin importar por cuál rama se pasó -- antes un
+		// combatiente que caía por un efecto de estado hacía `continue` y se saltaba esa
+		// comprobación, así que rematar al último enemigo con un DoT terminaba el
+		// combate sin victoria, oro, XP ni botín (el `for` de arriba simplemente dejaba
+		// de cumplirse).
+		switch {
+		case !c.IsAlive():
 			fmt.Printf(" 💀 ¡%s cae por un efecto de estado antes de poder actuar!\n", c.Name())
-			continue
-		}
-		if stunned {
+
+		case stunned:
 			fmt.Printf("😵 ¡%s está aturdido y no puede actuar este turno!\n", c.Name())
 			// Un turno aturdido igual consume un ciclo completo de CT (costo de una
 			// acción estándar): si no se descontara nada, el mismo combatiente
 			// quedaría listo de inmediato en el siguiente tick y monopolizaría la cola
 			// hasta que el Stun expire.
 			ct.spend(c, ctCostPhysicalAttack)
-			continue
-		}
 
-		if actor.ally != nil {
+		case actor.ally != nil:
 			// Estado completo del party y los enemigos justo antes de que el jugador
 			// decida (Bloque B, Semana 8: el marcador [CAÍDO] debe ser visible en cuanto
 			// alguien cae) -- con CTB ya no hay "ronda" que marque cuándo reimprimirlo,
@@ -268,7 +273,9 @@ func startCombat(party *models.Party, enemies []*models.Enemy, ambush bool) bool
 				return false
 			}
 			ct.spend(c, cost)
-		} else {
+			actionCount++
+
+		default:
 			target := selectEnemyTarget(party)
 			if target != nil {
 				summoned, cost := enemyTurn(actor.enemy, target, enemies, actionCount+1, logger)
@@ -276,12 +283,10 @@ func startCombat(party *models.Party, enemies []*models.Enemy, ambush bool) bool
 					enemies = append(enemies, summoned)
 				}
 				ct.spend(c, cost)
+				actionCount++
 			}
 		}
-		actionCount++
 
-		// Verificar victoria/derrota inmediatamente tras cada acción, antes de que el
-		// motor siga avanzando el reloj CT.
 		if !anyAlive(enemies) {
 			logger.Log(actionCount, "Sistema", "El party derrota a todos los enemigos")
 			reportVictory(party, enemies)

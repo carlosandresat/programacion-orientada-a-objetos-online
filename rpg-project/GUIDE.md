@@ -172,6 +172,12 @@ menos personajes) pero compensa con más XP por cabeza al ganar un combate:
 | 3 miembros | +15% |
 | 4 miembros | +0% |
 
+El bono de XP depende del **tamaño del party**, no de cuántos sigan en pie al
+terminar: la XP de la victoria se divide siempre entre todos los miembros
+(vivos o caídos) y solo se paga a los que siguen con **vida** al repartirse —
+la parte de un caído se pierde, no se reparte entre el resto. Perder a un
+compañero en plena pelea cuesta, no premia a quien sobrevive.
+
 ---
 
 ## Elementos
@@ -222,6 +228,12 @@ por estadística:
 | Aturdimiento (Stun) | Impide actuar 1 turno | *Rugido Ensordecedor*, *Rugido Aterrador* |
 | Regeneración de Maná | Maná al inicio de turno | Bono persistente "Buen Presagio" (compras en tienda/mercader) |
 | Golpe sorpresa (Sigilo) | x2 daño en el próximo golpe | Bono persistente por explorar sin encontrar nada, o emboscar |
+
+Un personaje que **cae en combate** (0 HP) pierde de inmediato todos sus
+efectos de estado activos: mientras está caído nunca vuelve a tener su propio
+turno, así que no hay quién les descuente la duración. Sin este vaciado, la
+Quemadura o el Veneno que lo mataron seguirían "activos" y podrían volver a
+matarlo apenas se le revive.
 
 ---
 
@@ -527,6 +539,14 @@ carga mientras el juego arma la oleada en segundo plano.
 - **Inspeccionar** (exclusiva de Mago Blanco y Paladín): consume el turno y
   revela elemento, debilidades elementales, moveset completo, HP/MP y
   estadísticas del enemigo elegido — la recompensa a quien estudia el juego.
+  La ficha queda guardada para siempre en el **Bestiario** (opción del menú
+  principal), junto con el **nivel al que se vio**: como Vida/Ataque/Defensa
+  siguen escalando con el nivel del enemigo (la Velocidad no, ver
+  [El sistema de 4 estadísticas + Velocidad](#el-sistema-de-4-estadísticas--velocidad)),
+  una ficha capturada a nivel bajo puede quedar desactualizada frente a la
+  misma especie encontrada más adelante. Volver a Inspeccionar una especie ya
+  conocida a un nivel **más alto** que el registrado actualiza la ficha; a un
+  nivel igual o menor no aporta nada nuevo.
 - **Comparar equipo antes de equipar:** al elegir un arma, armadura o
   accesorio nuevo desde el inventario o durante el combate, el juego muestra
   cómo cambiarían tus estadísticas relevantes antes de confirmar (ej.

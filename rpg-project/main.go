@@ -463,7 +463,8 @@ func showBestiary(party *models.Party) {
 // consultarla sin tener que volver a pelear.
 func printBestiaryEntry(entry models.BestiaryEntry) {
 	fmt.Println("\n-------------------------------------------------------")
-	fmt.Printf("👾 %s [%s]\n", entry.Name, entry.Element)
+	fmt.Printf("👾 %s [%s] (visto a Nivel %d)\n", entry.Name, entry.Element, entry.SeenAtLevel)
+	fmt.Println("Estadísticas capturadas al nivel indicado -- pueden estar desactualizadas si el enemigo ha aparecido a niveles más altos desde entonces.")
 
 	weaknesses := models.GetWeaknesses(entry.Element)
 	if len(weaknesses) > 0 {

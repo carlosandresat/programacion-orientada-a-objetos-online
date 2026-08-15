@@ -1,6 +1,7 @@
 package models
 
 import (
+	"errors"
 	"fmt"
 )
 
@@ -230,6 +231,27 @@ func (i Item) rarityPrefix() string {
 // del party, para no consumirlo en un intento fallido.
 func (i Item) CanTeach(target *Character) bool {
 	return i.category == CategoryTome && target.Class() == i.tomeClass
+}
+
+// CanUseOn indica si este consumible puede usarse sobre target sin fallar (Bloque B, Semana
+// 8), por el mismo motivo que CanTeach: se valida antes de sacar el ítem de la mochila del
+// party, para no consumirlo en un intento fallido. Solo dos casos dependen del estado de vida
+// del objetivo -- los mismos que Character.Heal y Character.Revive rechazan: un objeto de
+// resurrección (EffectRevive) exige un objetivo caído, y un consumible de Vida (sin efecto
+// especial, curación por defecto en Use) exige un objetivo vivo. El resto de consumibles
+// (Maná, tácticos, Piedra de Retirada) no dependen de si el objetivo sigue con vida.
+func (i Item) CanUseOn(target *Character) error {
+	switch {
+	case i.effectType == EffectRevive:
+		if target.IsAlive() {
+			return errors.New("no se puede resucitar a un personaje que sigue con vida")
+		}
+	case i.IsConsumable() && !i.HasEffect() && i.name != "Elixir de Maná" && i.name != "Gran Elixir Maná":
+		if !target.IsAlive() {
+			return errors.New("no se puede curar a un personaje caído; usa un objeto o hechizo de resurrección")
+		}
+	}
+	return nil
 }
 
 // Description retorna una cadena descriptiva para menús de inventario y tienda

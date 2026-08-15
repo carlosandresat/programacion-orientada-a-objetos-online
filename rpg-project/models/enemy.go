@@ -13,6 +13,7 @@ type Enemy struct {
 	maxHP      int
 	goldReward int
 	xpReward   int
+	level      int // Nivel al que se generó esta instancia (Bloque A, Semana 8: ver Bestiary)
 
 	// Estadísticas de combate separadas en Física y Mágica (Ampliación de Estadísticas)
 	physicalAttack  int
@@ -59,6 +60,7 @@ func newEnemyBase(name, element string, level, baseHP, basePhysicalAttack, baseM
 		element:         element,
 		hp:              scaledHP,
 		maxHP:           scaledHP,
+		level:           level,
 		physicalAttack:  int(float64(basePhysicalAttack) * multiplier),
 		magicAttack:     int(float64(baseMagicAttack) * multiplier),
 		physicalDefense: int(float64(basePhysicalDefense) * multiplier),
@@ -83,6 +85,7 @@ func (e *Enemy) HP() int         { return e.hp }
 func (e *Enemy) MaxHP() int      { return e.maxHP }
 func (e *Enemy) GoldReward() int { return e.goldReward }
 func (e *Enemy) XPReward() int   { return e.xpReward }
+func (e *Enemy) Level() int      { return e.level }
 func (e *Enemy) IsAlive() bool   { return e.hp > 0 }
 func (e *Enemy) IsBoss() bool    { return e.isBoss }
 func (e *Enemy) IsElite() bool   { return e.isElite }
@@ -290,6 +293,15 @@ func SummonEsbirro() *Enemy {
 	return NewEnemy("Esbirro Óseo", ElementDark, 1, 28, 8, 1, 2, 2, 7, 8, 12,
 		NewAttackMove("Zarpazo Óseo", MoveKindPhysical, ElementNone, 0, 100),
 	)
+}
+
+// SummonedSpecies lista las especies que solo existen como refuerzo invocado en combate
+// (Bloque A, Semana 8): no viven en EnemyBestiary (no salen de una exploración) ni en
+// BossRoster, pero sí son Inspeccionables y registrables en el Bestiario -- así que
+// AllSpeciesNames necesita recorrer esta lista también, o el contador de fichas descubiertas
+// puede superar el total de especies conocidas.
+var SummonedSpecies = []func() *Enemy{
+	SummonEsbirro,
 }
 
 // Map de Constructores de Enemigos (Demostración de Funciones como Valores - Semana 2 y Maps - Semana 3)

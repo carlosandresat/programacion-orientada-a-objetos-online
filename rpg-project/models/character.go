@@ -304,6 +304,14 @@ func (c *Character) TakeDamage(amount int) {
 	if c.hp < 0 {
 		c.hp = 0
 	}
+	// Al caer se limpian los efectos de estado activos (Bloque B, Semana 8): un combatiente
+	// caído nunca vuelve a tener su propio turno mientras dure el combate (advanceToNextActor
+	// solo elige vivos), así que TickStatusEffects deja de descontar su duración -- sin este
+	// borrado, la Quemadura o el Veneno que lo mataron seguían "activos" indefinidamente y
+	// podían volver a matarlo apenas Revive lo devolvía a 1 HP o más.
+	if c.hp == 0 {
+		c.statusEffects = nil
+	}
 }
 
 // Efectos de Estado (Ampliación Pre-Semana 7) — implementan Combatant

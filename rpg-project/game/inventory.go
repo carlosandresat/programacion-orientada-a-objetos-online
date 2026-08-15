@@ -84,10 +84,17 @@ func OpenInventory(party *models.Party) {
 			}
 
 			if selectedItem.IsConsumable() {
-				// Usar consumible (Usable — Semana 6 Polimorfismo)
-				item, err := party.RemoveFromBag(itemIdx)
-				if err == nil {
-					fmt.Println(" ", item.Use(member))
+				// Usar consumible (Usable — Semana 6 Polimorfismo). Se valida ANTES de
+				// sacarlo de la mochila (Bloque B, Semana 8, mismo motivo que el grimorio de
+				// abajo): un consumible de curación sobre un objetivo caído, o una Pluma de
+				// Fénix sobre uno vivo, fallaría dentro de Use() y el ítem se perdería igual.
+				if err := selectedItem.CanUseOn(member); err != nil {
+					fmt.Printf("❌ %s\n", err)
+				} else {
+					item, err := party.RemoveFromBag(itemIdx)
+					if err == nil {
+						fmt.Println(" ", item.Use(member))
+					}
 				}
 			} else if selectedItem.IsTome() {
 				// Grimorio (Bloque 4): se valida ANTES de sacarlo de la mochila para no

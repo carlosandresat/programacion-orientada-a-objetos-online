@@ -163,7 +163,10 @@ type EnemyMoveDTO struct {
 	Weight     int    `json:"weight"`
 }
 
-// BestiaryEntryDTO es el espejo exportado de BestiaryEntry.
+// BestiaryEntryDTO es el espejo exportado de BestiaryEntry. SeenAtLevel puede faltar en un
+// save anterior a este campo -- el cero valor de JSON para un int ausente es 0, que ya se lee
+// como "nivel desconocido" (ningún enemigo real nace a nivel 0), así que no hace falta subir
+// SaveFormatVersion por este cambio.
 type BestiaryEntryDTO struct {
 	Name            string         `json:"name"`
 	Element         string         `json:"element"`
@@ -173,6 +176,7 @@ type BestiaryEntryDTO struct {
 	MagicDefense    int            `json:"magicDefense"`
 	Speed           int            `json:"speed"`
 	Moves           []EnemyMoveDTO `json:"moves"`
+	SeenAtLevel     int            `json:"seenAtLevel"`
 }
 
 // ==================================================
@@ -276,7 +280,7 @@ func (be BestiaryEntry) toDTO() BestiaryEntryDTO {
 		Name: be.Name, Element: be.Element,
 		PhysicalAttack: be.PhysicalAttack, MagicAttack: be.MagicAttack,
 		PhysicalDefense: be.PhysicalDefense, MagicDefense: be.MagicDefense,
-		Speed: be.Speed, Moves: moves,
+		Speed: be.Speed, Moves: moves, SeenAtLevel: be.SeenAtLevel,
 	}
 }
 
@@ -289,7 +293,7 @@ func (dto BestiaryEntryDTO) toBestiaryEntry() BestiaryEntry {
 		Name: dto.Name, Element: dto.Element,
 		PhysicalAttack: dto.PhysicalAttack, MagicAttack: dto.MagicAttack,
 		PhysicalDefense: dto.PhysicalDefense, MagicDefense: dto.MagicDefense,
-		Speed: dto.Speed, Moves: moves,
+		Speed: dto.Speed, Moves: moves, SeenAtLevel: dto.SeenAtLevel,
 	}
 }
 
