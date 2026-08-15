@@ -142,7 +142,7 @@ func checkAllyFallEvent(defender Combatant) (CombatEvent, bool) {
 func ResolvePhysicalAttack(state *CombatState, attacker *Character, action CombatAction) ActionResult {
 	target, ok := enemyTargetFromIndex(state, action.EnemyTargetIndex)
 	if !ok {
-		return ActionResult{}
+		return ActionResult{Events: []CombatEvent{{Message: "🚫 Objetivo inválido."}}}
 	}
 
 	weapon := attacker.Weapon()
@@ -222,7 +222,7 @@ func applyWeaponEffect(attacker *Character, enemy *Enemy, weapon *Item, damageDe
 func ResolveSwapWeapon(state *CombatState, attacker *Character, action CombatAction) ActionResult {
 	item, err := state.Party.RemoveFromBag(action.ItemIndex)
 	if err != nil {
-		return ActionResult{}
+		return ActionResult{Events: []CombatEvent{{Message: fmt.Sprintf("❌ %s", err)}}}
 	}
 
 	displaced, errEquip := attacker.EquipWeapon(&item)
@@ -243,7 +243,7 @@ func ResolveSwapWeapon(state *CombatState, attacker *Character, action CombatAct
 func ResolveSwapArmor(state *CombatState, attacker *Character, action CombatAction) ActionResult {
 	item, err := state.Party.RemoveFromBag(action.ItemIndex)
 	if err != nil {
-		return ActionResult{}
+		return ActionResult{Events: []CombatEvent{{Message: fmt.Sprintf("❌ %s", err)}}}
 	}
 
 	displaced, errEquip := attacker.EquipArmor(&item)
@@ -266,11 +266,11 @@ func ResolveSwapArmor(state *CombatState, attacker *Character, action CombatActi
 func ResolveItem(state *CombatState, action CombatAction) ActionResult {
 	bag := state.Party.Bag()
 	if action.ItemIndex < 0 || action.ItemIndex >= len(bag) {
-		return ActionResult{}
+		return ActionResult{Events: []CombatEvent{{Message: "🚫 Objeto inválido."}}}
 	}
 	selectedItem := bag[action.ItemIndex]
 	if !selectedItem.IsConsumable() {
-		return ActionResult{}
+		return ActionResult{Events: []CombatEvent{{Message: "🚫 Ese objeto no se puede usar así."}}}
 	}
 
 	// Un ítem de resurrección se elige entre los caídos, no entre los vivos (Bloque B) --
@@ -279,11 +279,14 @@ func ResolveItem(state *CombatState, action CombatAction) ActionResult {
 	var ok bool
 	if selectedItem.EffectType() == EffectRevive {
 		target, ok = fallenAllyTargetFromIndex(state, action.AllyTargetIndex)
+		if !ok {
+			return ActionResult{Events: []CombatEvent{{Message: "🚫 No hay ningún aliado caído a quien revivir."}}}
+		}
 	} else {
 		target, ok = allyTargetFromIndex(state, action.AllyTargetIndex)
-	}
-	if !ok {
-		return ActionResult{}
+		if !ok {
+			return ActionResult{Events: []CombatEvent{{Message: "🚫 Objetivo inválido."}}}
+		}
 	}
 
 	if err := selectedItem.CanUseOn(target); err != nil {
@@ -294,7 +297,7 @@ func ResolveItem(state *CombatState, action CombatAction) ActionResult {
 
 	item, err := state.Party.RemoveFromBag(action.ItemIndex)
 	if err != nil {
-		return ActionResult{}
+		return ActionResult{Events: []CombatEvent{{Message: fmt.Sprintf("❌ %s", err)}}}
 	}
 
 	events := []CombatEvent{{Turn: state.ActionCount + 1, Actor: target.Name(), Message: "  " + item.Use(target)}}
@@ -425,7 +428,7 @@ func spellAllyTargets(state *CombatState, spell Spell, action CombatAction) ([]*
 func ResolveSpell(state *CombatState, attacker *Character, action CombatAction) ActionResult {
 	spells := attacker.Spells()
 	if action.SpellIndex < 0 || action.SpellIndex >= len(spells) {
-		return ActionResult{}
+		return ActionResult{Events: []CombatEvent{{Message: "🚫 Hechizo inválido."}}}
 	}
 	spell := spells[action.SpellIndex]
 	turn := state.ActionCount + 1
@@ -641,7 +644,10 @@ func ResolveSpell(state *CombatState, attacker *Character, action CombatAction) 
 	case SpellRevive:
 		target, ok := fallenAllyTargetFromIndex(state, action.AllyTargetIndex)
 		if !ok {
-			return fail("")
+			// A diferencia del resto de fail("") de esta función (que son cancelaciones
+			// silenciosas del jugador al elegir objetivo), "no hay caídos a quien revivir"
+			// es un rechazo real -- la consola ya lo explicaba antes de D.
+			return fail("🚫 No hay ningún aliado caído a quien revivir.")
 		}
 		if err := target.Revive(spell.Power()); err != nil {
 			return fail(fmt.Sprintf("❌ %s", err))
