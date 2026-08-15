@@ -122,7 +122,7 @@ type CombatState struct {
 	ActionCount int
 
 	// Log acumula, en orden, todo evento ocurrido en el combate -- el reemplazo serializable
-	// del CombatLogger atado a la consola que existía antes del Bloque D.
+	// del historial que antes de D acumulaba el CombatLogger atado a la consola.
 	Log []CombatEvent
 
 	// Turn es el aliado cuya decisión hace falta para seguir avanzando el combate; nil
@@ -286,14 +286,16 @@ func anyAlive(enemies []*Enemy) bool {
 // en orden, todos los eventos ocurridos durante esta llamada (también acumulados en
 // CombatState.Log).
 func AdvanceCombat(state *CombatState, action *CombatAction) []CombatEvent {
-	logger := NewCombatLogger()
+	// batch acumula, en orden, todo lo ocurrido en esta llamada -- de punta a punta y en la
+	// misma goroutine, sin ningún productor concurrente del que desacoplarse (ver el
+	// comentario de cabecera en models/combat_log.go sobre por qué esto ya no necesita un
+	// canal ni una goroutine propia).
+	var batch []CombatEvent
 
 	if state.Outcome == CombatOngoing && action != nil && state.Turn != nil {
 		ally := state.Turn
 		result := resolveAllyAction(state, ally, *action)
-		for _, evt := range result.Events {
-			logger.Send(evt)
-		}
+		batch = append(batch, result.Events...)
 		if result.Success {
 			state.Turn = nil
 			state.ct[ally] -= result.Cost
@@ -302,10 +304,10 @@ func AdvanceCombat(state *CombatState, action *CombatAction) []CombatEvent {
 				// antes de D): actionCount se queda como estaba, aunque el evento se
 				// etiqueta con el número que le habría tocado de haber continuado.
 				state.Outcome = CombatFled
-				logger.Send(CombatEvent{Turn: state.ActionCount + 1, Actor: ally.Name(), Message: "🏃💨 ¡El party logra huir del combate!"})
+				batch = append(batch, CombatEvent{Turn: state.ActionCount + 1, Actor: ally.Name(), Message: "🏃💨 ¡El party logra huir del combate!"})
 			} else {
 				state.ActionCount++
-				finishTurn(state, logger)
+				batch = append(batch, finishTurn(state)...)
 			}
 		}
 	}
@@ -315,25 +317,25 @@ func AdvanceCombat(state *CombatState, action *CombatAction) []CombatEvent {
 		actor := advanceToNextActor(state.ct, actors)
 		c := actor.combatant()
 
-		logger.Send(CombatEvent{Message: "🎲 Próximos turnos: " + strings.Join(state.PreviewUpcomingTurns(c, 8), " → ")})
+		batch = append(batch, CombatEvent{Message: "🎲 Próximos turnos: " + strings.Join(state.PreviewUpcomingTurns(c, 8), " → ")})
 
 		stunned := c.HasStatus(StatusStun)
 		for _, msg := range c.TickStatusEffects() {
-			logger.Send(CombatEvent{Message: "  " + msg})
+			batch = append(batch, CombatEvent{Message: "  " + msg})
 		}
 
 		switch {
 		case !c.IsAlive():
-			logger.Send(CombatEvent{Message: fmt.Sprintf(" 💀 ¡%s cae por un efecto de estado antes de poder actuar!", c.Name())})
+			batch = append(batch, CombatEvent{Message: fmt.Sprintf(" 💀 ¡%s cae por un efecto de estado antes de poder actuar!", c.Name())})
 
 		case stunned:
-			logger.Send(CombatEvent{Message: fmt.Sprintf("😵 ¡%s está aturdido y no puede actuar este turno!", c.Name())})
+			batch = append(batch, CombatEvent{Message: fmt.Sprintf("😵 ¡%s está aturdido y no puede actuar este turno!", c.Name())})
 			state.ct[c] -= CTCostPhysicalAttack
 
 		case actor.ally != nil:
-			// Se guardan en TurnStartEvents, no en el lote de logger.Send: el cliente los
-			// imprime después del estado del party/enemigos, justo antes del menú, igual
-			// que antes de D (ver el comentario de TurnStartEvents más arriba).
+			// Se guardan en TurnStartEvents, no en batch: el cliente los imprime después
+			// del estado del party/enemigos, justo antes del menú, igual que antes de D
+			// (ver el comentario de TurnStartEvents más arriba).
 			state.TurnStartEvents = triggerEvents(actor.ally.FireTriggers(OnTurnStart, &TriggerContext{Owner: actor.ally, Turn: state.ActionCount + 1}))
 			state.Turn = actor.ally
 
@@ -341,9 +343,7 @@ func AdvanceCombat(state *CombatState, action *CombatAction) []CombatEvent {
 			target := selectEnemyTarget(state.Party)
 			if target != nil {
 				result := resolveEnemyTurn(actor.enemy, target, state.Enemies, state.ActionCount+1)
-				for _, evt := range result.Events {
-					logger.Send(evt)
-				}
+				batch = append(batch, result.Events...)
 				if result.Summoned != nil {
 					state.Enemies = append(state.Enemies, result.Summoned)
 				}
@@ -353,35 +353,32 @@ func AdvanceCombat(state *CombatState, action *CombatAction) []CombatEvent {
 		}
 
 		if state.Turn == nil {
-			finishTurn(state, logger)
+			batch = append(batch, finishTurn(state)...)
 		}
 	}
 
-	logger.Close()
-	batch := logger.History()
 	state.Log = append(state.Log, batch...)
 	return batch
 }
 
 // finishTurn revisa el fin de combate tras cada turno resuelto (aliado, enemigo, aturdido o
 // caído) -- exactamente los mismos dos chequeos que antes corrían incondicionalmente al
-// final de cada vuelta del for de startCombat.
-func finishTurn(state *CombatState, logger *CombatLogger) {
+// final de cada vuelta del for de startCombat. Devuelve los eventos que produjo, si los hubo.
+func finishTurn(state *CombatState) []CombatEvent {
 	if !anyAlive(state.Enemies) {
-		for _, evt := range resolveVictory(state) {
-			logger.Send(evt)
-		}
+		events := resolveVictory(state)
 		state.Outcome = CombatVictory
-		return
+		return events
 	}
 	if state.Party.IsWiped() {
-		logger.Send(CombatEvent{Message: "💀 ¡TODO EL PARTY HA CAÍDO EN COMBATE!"})
 		state.Outcome = CombatDefeat
+		return []CombatEvent{{Message: "💀 ¡TODO EL PARTY HA CAÍDO EN COMBATE!"}}
 	}
+	return nil
 }
 
 // triggerEvents envuelve los mensajes ya armados por Character.FireTriggers en CombatEvent,
-// listos para enviarse al logger (Bloque 6/D).
+// listos para devolverse como parte del ActionResult/batch de AdvanceCombat (Bloque 6/D).
 func triggerEvents(messages []string) []CombatEvent {
 	events := make([]CombatEvent, len(messages))
 	for i, msg := range messages {
