@@ -79,7 +79,9 @@ var BossRoster = []BossEntry{
 				NewEffectMove("Piel de Piedra Ancestral", MoveKindBuff, StatusBuffPhysicalDefense, ElementEarth, 8, 3, 30),
 				NewAttackMove("Lanzazo de Tierra", MoveKindMagic, ElementEarth, 8, 15),
 			).WithStatusResistance(UniformStatusResistance(0.5)).
-				WithLoot(bossLoot("Grimorio: Furia Berserker")...).
+				// Pluma de Fénix (Bloque B, Semana 8): todos los jefes pueden soltarla, además
+				// de sus Grimorios habituales.
+				WithLoot(append(bossLoot("Grimorio: Furia Berserker"), NewLootEntry(NewPhoenixFeather(), 15))...).
 				// Multifase (Bloque 9): una sola fase de flavor para el primer jefe del
 				// juego — demuestra el mecanismo sin castigar a un party novato.
 				WithPhases(
@@ -98,7 +100,7 @@ var BossRoster = []BossEntry{
 				NewAttackMove("Rayo Umbrío", MoveKindMagic, ElementDark, 12, 35),
 				NewEffectMove("Maldición Real", MoveKindDebuff, StatusDebuffMagicAttack, ElementDark, 5, 3, 25),
 			).WithStatusResistance(UniformStatusResistance(0.6)).
-				WithLoot(bossLoot("Grimorio: Absorción Vital", "Grimorio: Emboscada Letal")...).
+				WithLoot(append(bossLoot("Grimorio: Absorción Vital", "Grimorio: Emboscada Letal"), NewLootEntry(NewPhoenixFeather(), 15))...).
 				// Diseño anti-solo: al 65% empieza a curarse por sí solo. Como Dark solo es
 				// débil (x2) contra Luz (ver elements.go), cualquier otro elemento apenas
 				// alcanza a compensar esa curación — sin daño de Luz la pelea se alarga
@@ -129,7 +131,7 @@ var BossRoster = []BossEntry{
 				NewAttackMove("Descarga de Rayo", MoveKindMagic, ElementWind, 14, 35),
 				NewEffectMove("Rugido Ensordecedor", MoveKindDebuff, StatusStun, ElementNone, 0, 1, 25),
 			).WithStatusResistance(UniformStatusResistance(0.55)).
-				WithLoot(bossLoot("Grimorio: Vendaval Cortante")...).
+				WithLoot(append(bossLoot("Grimorio: Vendaval Cortante"), NewLootEntry(NewPhoenixFeather(), 20))...).
 				// Diseño anti-solo: el daño por turno solo escala a partir de aquí. Un party
 				// sin sanación sostenida se va desangrando ronda a ronda sin margen para
 				// recuperarse.
@@ -162,7 +164,7 @@ var BossRoster = []BossEntry{
 				// soltar el accesorio Legendario "Corazón del Leviatán" (Bloque 10): los
 				// Legendarios solo caen de jefes, nunca se venden en la tienda.
 				WithLoot(append(bossLoot("Grimorio: Restauración Total", "Grimorio: Resplandor Divino"),
-					NewLootEntry(NewLegendaryLeviathanHeart(), 30))...).
+					NewLootEntry(NewLegendaryLeviathanHeart(), 30), NewLootEntry(NewPhoenixFeather(), 20))...).
 				WithPhases(
 					NewBossPhase(55, "🌊 ¡El Leviatán abre una fosa abisal! Su ofensiva mágica se vuelve aplastante.",
 						NewAttackMove("Coletazo Abisal", MoveKindPhysical, ElementNone, 0, 20),
@@ -190,7 +192,7 @@ var BossRoster = []BossEntry{
 				// El botín incluye, además del Grimorio, una probabilidad de soltar el arma
 				// Legendaria "Colmillo del Dragón Carmesí" (Bloque 10): los Legendarios solo
 				// caen de jefes, nunca se venden en la tienda.
-				WithLoot(append(bossLoot("Grimorio: Infierno"), NewLootEntry(NewLegendaryDragonFang(), 30))...).
+				WithLoot(append(bossLoot("Grimorio: Infierno"), NewLootEntry(NewLegendaryDragonFang(), 30), NewLootEntry(NewPhoenixFeather(), 25))...).
 				WithPhases(
 					NewBossPhase(70, "🔥 ¡El Gran Dragón Carmesí despliega su Aliento de Fuego! Ya no basta con resistir sus garras.",
 						NewAttackMove("Garra Feroz", MoveKindPhysical, ElementNone, 0, 45),

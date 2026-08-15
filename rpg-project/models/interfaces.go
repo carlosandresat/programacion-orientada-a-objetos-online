@@ -116,9 +116,15 @@ func ApplyDamage(attackerElement string, attackPower int, defender Combatant, da
 
 // PrintCombatStatus imprime el estado de combate de cualquier Combatant.
 // Demuestra que una sola función puede recibir al héroe o al enemigo sin distinción.
+// Un Combatant a 0 HP se marca con [CAÍDO] (Bloque B, Semana 8): antes desaparecía de la
+// barra de estado sin ningún aviso.
 func PrintCombatStatus(c Combatant) {
 	bar := buildHPBar(c.HP(), c.MaxHP())
-	fmt.Printf("  %-25s HP: [%s] %d/%d%s\n", c.Name(), bar, c.HP(), c.MaxHP(), statusEffectsSummary(c.StatusEffects()))
+	fallen := ""
+	if !c.IsAlive() {
+		fallen = " [CAÍDO]"
+	}
+	fmt.Printf("  %-25s HP: [%s] %d/%d%s%s\n", c.Name(), bar, c.HP(), c.MaxHP(), fallen, statusEffectsSummary(c.StatusEffects()))
 }
 
 // statusEffectsSummary arma un texto corto con los efectos activos, ej. " [Furia de Batalla:3] [Quemadura:2]"

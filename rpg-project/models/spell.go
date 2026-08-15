@@ -21,6 +21,10 @@ const (
 	SpellRiskyMagic    SpellType = "RiskyMagic"    // Daño mágico enorme, anula la Def. Mágica propia (Canalización Arcana)
 	SpellHPToMP        SpellType = "HPToMP"        // Convierte Vida propia en Maná 2:1 (Pacto Oscuro)
 	SpellGamble        SpellType = "Gamble"        // 50% daño triple / 50% fallo total (Todo o Nada)
+
+	// SpellRevive (Bloque B, Semana 8): revive a un aliado caído con un % de su Vida
+	// máxima, a costo de Maná muy alto. Exclusivo de Mago Blanco y Paladín.
+	SpellRevive SpellType = "Revive"
 )
 
 // Spell representa un hechizo mágico que puede aprender y lanzar un personaje (Semana 4 Structs)
@@ -147,6 +151,19 @@ func NewGambleSpell(name, element string, mpCost, power int) Spell {
 	}
 }
 
+// NewReviveSpell construye un hechizo de resurrección (Bloque B, Semana 8): revive a un
+// aliado caído con hpPercent% de su Vida máxima. Reutiliza el campo `power` existente para
+// guardar ese porcentaje -- no necesita statusKind, duration ni ningún otro campo especial.
+func NewReviveSpell(name, element string, mpCost, hpPercent int) Spell {
+	return Spell{
+		name:      name,
+		element:   element,
+		spellType: SpellRevive,
+		mpCost:    mpCost,
+		power:     hpPercent,
+	}
+}
+
 // WithAreaEffect marca un hechizo como de Área (Bloque 5): golpeará a todos los enemigos
 // vivos a ~60% de potencia en vez de a un único objetivo elegido. Se aplica como
 // modificador tras construir el hechizo con cualquiera de los New* de arriba (receptor por
@@ -201,6 +218,8 @@ func (s Spell) baseDescription() string {
 		return fmt.Sprintf("%-20s | Tipo: Pacto de Vida    | Costo: %d Vida → %d Maná", s.name, s.hpCost, s.hpCost/2)
 	case SpellGamble:
 		return fmt.Sprintf("%-20s | Tipo: Apuesta (%-5s)   | Costo MP: %2d | 50%% Poder: %d x3 / 50%% Fallo total", s.name, s.element, s.mpCost, s.power)
+	case SpellRevive:
+		return fmt.Sprintf("%-20s | Tipo: Resurrección     | Costo MP: %2d | Revive con %d%% de Vida", s.name, s.mpCost, s.power)
 	default:
 		return fmt.Sprintf("%-20s | Costo MP: %d", s.name, s.mpCost)
 	}

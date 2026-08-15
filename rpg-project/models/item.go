@@ -44,6 +44,11 @@ const (
 	EffectTacticalMagicBoost = "TacticalMagicBoost" // Elixir de Concentración: +Atq. Mágico temporal
 	EffectTacticalIronSkin   = "TacticalIronSkin"   // Tónico de Hierro: +Def. Física temporal
 	EffectGuaranteedFlee     = "GuaranteedFlee"     // Piedra de Retirada: huida garantizada del combate
+
+	// EffectRevive (Bloque B, Semana 8): Pluma de Fénix, revive a un aliado caído con
+	// effectValue% de su Vida máxima (ver Character.Revive). Usable dentro y fuera de
+	// combate.
+	EffectRevive = "Revive"
 )
 
 // Rareza de un ítem (Bloque 10): afecta el prefijo mostrado en menús y, indirectamente, el
@@ -149,6 +154,14 @@ func NewLegendaryDragonFang() Item {
 		effectType: EffectLifesteal, effectValue: 15,
 		rarity: RarityLegendary,
 	}
+}
+
+// NewPhoenixFeather construye la Pluma de Fénix (Bloque B, Semana 8): el consumible de
+// resurrección, revive a un aliado caído con un 30% de su Vida máxima (ver Character.Revive
+// y Item.Use). Precio alto en la tienda a propósito -- revivir es el último recurso, no algo
+// que se compre a la ligera -- y también cae del botín de jefes (ver models/boss.go).
+func NewPhoenixFeather() Item {
+	return NewTacticalConsumable("Pluma de Fénix", EffectRevive, 30, 450, RarityEpic)
 }
 
 // NewLegendaryLeviathanHeart es el accesorio Legendario exclusivo del botín del Leviatán de
@@ -276,6 +289,8 @@ func (i Item) Description() string {
 			effStr = fmt.Sprintf(" 🛡️ Def. Física +%d (3 turnos)", i.effectValue)
 		case EffectGuaranteedFlee:
 			effStr = " 💨 Huida garantizada del combate"
+		case EffectRevive:
+			effStr = fmt.Sprintf(" 🪶 Revive a un caído con %d%% de Vida", i.effectValue)
 		default:
 			effStr = fmt.Sprintf(" (Efecto: %d)", i.value)
 		}
@@ -327,6 +342,12 @@ func (i *Item) Use(target *Character) string {
 		// terminar el combate, algo que Use() no puede señalizar solo con un string): aquí
 		// únicamente se describe el objeto.
 		return fmt.Sprintf("💨 %s sostiene en alto [%s], abriendo una vía de escape instantánea.", target.Name(), i.name)
+
+	case EffectRevive:
+		if err := target.Revive(i.effectValue); err != nil {
+			return fmt.Sprintf("❌ %s", err)
+		}
+		return fmt.Sprintf("🪶 ¡Usaste %s! %s vuelve a levantarse con %d%% de su Vida máxima.", i.name, target.Name(), i.effectValue)
 	}
 
 	switch {
@@ -336,7 +357,9 @@ func (i *Item) Use(target *Character) string {
 		return fmt.Sprintf("🧹 ¡Usaste %s! Restauraste %d puntos de Maná.", i.name, i.value)
 	default:
 		// Consumibles de Vida (comportamiento por defecto)
-		target.Heal(i.value)
+		if err := target.Heal(i.value); err != nil {
+			return fmt.Sprintf("❌ %s", err)
+		}
 		return fmt.Sprintf("✨ ¡Usaste %s! Restauraste %d puntos de Vida.", i.name, i.value)
 	}
 }
@@ -390,6 +413,10 @@ func GetShopCatalog() []Item {
 		NewTacticalConsumable("Elixir de Concentración", EffectTacticalMagicBoost, 6, 45, RarityRare),
 		NewTacticalConsumable("Tónico de Hierro", EffectTacticalIronSkin, 6, 40, RarityRare),
 		NewTacticalConsumable("Piedra de Retirada", EffectGuaranteedFlee, 0, 60, RarityRare),
+
+		// Resurrección (Bloque B, Semana 8): precio alto a propósito -- revivir a un aliado
+		// caído es una decisión de último recurso, no algo que se compre a la ligera.
+		NewPhoenixFeather(),
 	}
 }
 

@@ -256,11 +256,32 @@ func (c *Character) ElementResistance(element string) int {
 
 // Setters y Métodos de Modificación con Validación y Manejo de Errores (Semana 5)
 
-func (c *Character) Heal(amount int) {
+// Heal restaura Vida a un personaje vivo. Un personaje caído (0 HP) no puede curarse por
+// esta vía -- antes una poción o hechizo de curación normal lo revivía por accidente (Bloque
+// B, Semana 8); ahora falla con un mensaje claro y solo Revive puede levantarlo de nuevo.
+func (c *Character) Heal(amount int) error {
+	if !c.IsAlive() {
+		return errors.New("no se puede curar a un personaje caído; usa un objeto o hechizo de resurrección")
+	}
 	c.hp += amount
 	if c.hp > c.maxHP {
 		c.hp = c.maxHP
 	}
+	return nil
+}
+
+// Revive resucita a un personaje caído con hpPercent% de su Vida máxima (Bloque B, Semana
+// 8): solo funciona si está exactamente a 0 HP, para que no se pueda gastar una Pluma de
+// Fénix o un hechizo de resurrección en alguien que ya sigue con vida.
+func (c *Character) Revive(hpPercent int) error {
+	if c.IsAlive() {
+		return errors.New("no se puede resucitar a un personaje que sigue con vida")
+	}
+	c.hp = (c.maxHP * hpPercent) / 100
+	if c.hp < 1 {
+		c.hp = 1
+	}
+	return nil
 }
 
 func (c *Character) RestoreMP(amount int) {
@@ -566,8 +587,13 @@ func (c *Character) CanInspect() bool {
 	return c.class == "Mago Blanco" || c.class == "Paladín"
 }
 
-// GainXP suma experiencia y gestiona el aumento de nivel (Level Up)
+// GainXP suma experiencia y gestiona el aumento de nivel (Level Up). Un personaje caído no
+// gana experiencia (Bloque B, Semana 8): subir de nivel curaba por completo, lo que
+// premiaba la muerte con una resurrección accidental.
 func (c *Character) GainXP(amount int) bool {
+	if !c.IsAlive() {
+		return false
+	}
 	c.xp += amount
 	leveledUp := false
 	for c.xp >= c.xpToNext {

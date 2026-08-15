@@ -37,10 +37,16 @@ var SpellBook = map[string][]LevelSpell{
 		{Level: 8, Spell: NewSpell("Resplandor Divino", ElementLight, SpellHeal, 22, 40)},
 		// Área (Bloque 5): golpea a toda la oleada de enemigos a ~60% de potencia.
 		{Level: 8, Spell: NewSpell("Juicio Colectivo", ElementLight, SpellDamage, 18, 30).WithAreaEffect()},
+		// Resurrección (Bloque B, Semana 8): nivel alto y costo de Maná muy alto a
+		// propósito, refuerza el nicho de soporte del Paladín junto al Mago Blanco.
+		{Level: 12, Spell: NewReviveSpell("Juramento de Luz", ElementLight, 40, 70)},
 	},
 	"Mago Blanco": {
 		{Level: 4, Spell: NewEffectSpell("Escudo Sagrado", ElementLight, SpellBuff, StatusBuffMagicDefense, 14, 10, 4)},
 		{Level: 8, Spell: NewSpell("Restauración Total", ElementLight, SpellHeal, 24, 55)},
+		// Resurrección (Bloque B, Semana 8): nivel medio, costo de Maná muy alto -- la
+		// primera clase de soporte en tener acceso a revivir en pleno combate.
+		{Level: 10, Spell: NewReviveSpell("Reliquia de Vida", ElementLight, 35, 50)},
 	},
 	"Mago Negro": {
 		{Level: 4, Spell: NewSpell("Corriente Oceánica", ElementWater, SpellDamage, 10, 32)},
