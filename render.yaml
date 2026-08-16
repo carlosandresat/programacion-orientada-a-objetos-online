@@ -1,0 +1,15 @@
+# render.yaml (Bloque H, Semana 8) — blueprint de Render para desplegar la sala de combate web
+# de GoQuest (rpg-project/web) como plan principal de la demo. Render construye la imagen con
+# rpg-project/Dockerfile e inyecta PORT automáticamente; no hace falta configurar nada más.
+# Uso: conectar este repositorio en https://dashboard.render.com/blueprints y Render lee este
+# archivo solo. Ver rpg-project/DEMO.md para el paso a paso completo.
+services:
+  - type: web
+    name: goquest
+    runtime: docker
+    plan: free
+    rootDir: rpg-project
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: GOQUEST_SAVE_DIR
+        value: saves

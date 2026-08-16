@@ -1,0 +1,7 @@
+# .dockerignore (Bloque H, Semana 8) — mantiene el contexto de build pequeño y garantiza que
+# el pool.json de la imagen sea siempre el generado dentro del build, no uno viejo de la
+# máquina que construye.
+saves/
+*.exe
+*.exe~
+.git/
