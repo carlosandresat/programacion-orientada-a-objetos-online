@@ -19,7 +19,7 @@
 - [x] **Bloque E** — API HTTP y sala de combate
 - [x] **Bloque F** — Frontend web
 - [x] **Bloque G** — Generador de partidas pre-hechas *(independiente, puede ir en paralelo)*
-- [ ] **Bloque H** — Despliegue: túnel + nube
+- [x] **Bloque H** — Despliegue: túnel + nube
 - [ ] **Bloque I** — Documentación final
 
 **Orden:** A → B → C → D → E → F → H → I. Los bloques A, B, C y D **tocan todos
