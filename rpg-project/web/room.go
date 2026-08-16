@@ -3,11 +3,16 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"os"
+	"path/filepath"
 	"sort"
 	"sync"
 
+	"rpg-project/game"
 	"rpg-project/models"
 )
 
@@ -57,11 +62,45 @@ func NewRoom(pool []*models.Character) *Room {
 	return &Room{pool: pool}
 }
 
-// defaultPool arma un personaje de cada una de las 7 clases mientras el Bloque G (el
-// generador real de partidas pre-hechas) no exista todavía: los sube unos niveles con GainXP
-// para que no lleguen a nivel 1 a pelear contra un jefe. Es un relleno documentado, no el
-// pool final -- cuando exista pool.json, esta función deja de llamarse desde server.go y el
-// resto del paquete no necesita tocarse.
+// loadPool lee el saves/pool.json que escribió cmd/seed (Bloque G): personajes de nivel
+// 10-12 con talentos, equipo y hechizos ya conseguidos, listos para pelear contra un jefe sin
+// que nadie tenga que jugar horas antes de la clase. Usa game.SaveDir() -- la misma variable
+// GOQUEST_SAVE_DIR que el seed resuelve al escribir -- así que ambos siempre miran a la misma
+// carpeta, tanto en local como dentro del contenedor del Bloque H.
+//
+// Si el archivo no existe o está corrupto (nadie corrió el seed todavía, por ejemplo en
+// `go run ./web` sin preparación previa), cae en defaultPool(): el servidor arranca igual,
+// aunque con personajes de nivel bajo poco vistosos contra un jefe.
+func loadPool() []*models.Character {
+	path := filepath.Join(game.SaveDir(), "pool.json")
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		log.Printf("⚠️  No se encontró %s (¿corriste `go run ./cmd/seed`?): uso el pool por defecto.", path)
+		return defaultPool()
+	}
+
+	var dtos []models.CharacterDTO
+	if err := json.Unmarshal(raw, &dtos); err != nil {
+		log.Printf("⚠️  %s no es un JSON válido (%v): uso el pool por defecto.", path, err)
+		return defaultPool()
+	}
+	if len(dtos) == 0 {
+		log.Printf("⚠️  %s está vacío: uso el pool por defecto.", path)
+		return defaultPool()
+	}
+
+	pool := make([]*models.Character, len(dtos))
+	for i, dto := range dtos {
+		pool[i] = dto.ToCharacter()
+	}
+	log.Printf("✅ Pool cargado desde %s: %d personaje(s).", path, len(pool))
+	return pool
+}
+
+// defaultPool arma un personaje de cada una de las 7 clases cuando no hay saves/pool.json
+// disponible: los sube unos niveles con GainXP para que no lleguen a nivel 1 a pelear contra
+// un jefe. Es un relleno de respaldo, no el pool que se usa en la demo real.
 func defaultPool() []*models.Character {
 	classes := make([]string, 0, len(models.ClassRegistry))
 	for class := range models.ClassRegistry {

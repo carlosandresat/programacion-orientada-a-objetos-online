@@ -546,6 +546,11 @@ func (dto CharacterDTO) toCharacter() *Character {
 // el guardado, en vez de definir una vista aparte con los mismos campos.
 func (c *Character) ToDTO() CharacterDTO { return c.toDTO() }
 
+// ToCharacter expone toCharacter fuera de package models (Bloque H, Semana 8): el servidor
+// web reconstruye el pool de personajes pre-hechos leyendo saves/pool.json (el mismo
+// []CharacterDTO que escribe cmd/seed con Character.ToDTO), sin duplicar la conversión.
+func (dto CharacterDTO) ToCharacter() *Character { return dto.toCharacter() }
+
 // ==================================================
 // Conversión Roster + Party ⇄ SaveGame
 // ==================================================
