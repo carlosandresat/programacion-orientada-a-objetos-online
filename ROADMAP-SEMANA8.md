@@ -20,7 +20,7 @@
 - [x] **Bloque F** — Frontend web
 - [x] **Bloque G** — Generador de partidas pre-hechas *(independiente, puede ir en paralelo)*
 - [x] **Bloque H** — Despliegue: túnel + nube
-- [ ] **Bloque I** — Documentación final
+- [x] **Bloque I** — Documentación final
 
 **Orden:** A → B → C → D → E → F → H → I. Los bloques A, B, C y D **tocan todos
 `game/combat.go`**, así que van estrictamente en orden y de uno en uno. **G es independiente**
