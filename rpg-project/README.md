@@ -16,6 +16,7 @@ archivo es sobre cómo está **construido**.
 - [📂 Arquitectura del Proyecto](#-arquitectura-del-proyecto)
 - [🎓 Mapeo de Conceptos por Semana](#-mapeo-de-conceptos-por-semana)
 - [🔮 Semana 7: Concurrencia con Goroutines y Canales](#-semana-7-concurrencia-con-goroutines-y-canales)
+- [🌐 Semana 8: Servicios Web, Serialización y Documentación Final](#-semana-8-servicios-web-serialización-y-documentación-final)
 
 ---
 
@@ -60,6 +61,15 @@ Requisitos: **Go 1.22+** instalado.
    go test -race ./...   # desde el Bloque 12 (concurrencia)
    ```
 
+5. Para levantar la **demo web multijugador** (Semana 8, Bloques D-H) en vez del
+   juego de consola, arranca el servidor de `web/` en su lugar — ver
+   [Semana 8](#-semana-8-servicios-web-serialización-y-documentación-final) más
+   abajo y [`DEMO.md`](DEMO.md) para el guion completo con despliegue:
+   ```bash
+   go run ./cmd/seed        # genera saves/pool.json con personajes de nivel 10-12
+   GOQUEST_SAVE_DIR=saves PORT=8080 go run ./web
+   ```
+
 ---
 
 ## 📂 Arquitectura del Proyecto
@@ -73,44 +83,70 @@ rpg-project/
 ├── go.mod                 # Módulo Go
 ├── README.md               # Este archivo — arquitectura y mapeo por semana
 ├── GUIDE.md                 # Guía de referencia del jugador (clases, ítems, jefes, ...)
-├── main.go                  # Punto de entrada: banner, roster/party inicial, Game Loop
+├── DEMO.md                   # [S8-H] Guion de la demo en clase: despliegue + guion + plan B
+├── Dockerfile                 # [S8-H] Build multi-stage del servidor web (hornea saves/pool.json)
+├── main.go                     # Punto de entrada de la consola: banner, roster/party inicial, Game Loop
 ├── models/                  # Modelos de datos y estado — sin I/O de consola
 │   ├── interfaces.go        # [S6] Combatant, Usable, Resistant + ApplyDamage/PrintCombatStatus polimórficos
 │   ├── elements.go          # [B1] 7 elementos y su matriz de efectividad (map anidado)
 │   ├── class.go              # [B1/B2] ClassRegistry: stats base, equipo y hechizos por clase (7 clases)
-│   ├── character.go          # Struct Character (héroe): stats efectivos, equipo, talentos, disparadores, misiones
-│   ├── enemy.go               # Struct Enemy: bestiario, élites, resistencia a estados, tabla de botín
+│   ├── character.go          # Struct Character (héroe): stats efectivos, equipo, talentos, disparadores, misiones, Revive
+│   ├── enemy.go               # Struct Enemy: élites, resistencia a estados, tabla de botín, Velocidad fija [S8-C.2]
 │   ├── enemy_move.go          # [Pre-S7] EnemyMove: ataques/buffs/debuffs/cura/invocación con selección ponderada
 │   ├── boss.go                 # BossRoster: jefes, nivel recomendado, botín, composición sugerida
 │   ├── boss_phase.go            # [B9] BossPhase: umbrales de HP, cambio de moveset y buff de fase
-│   ├── status_effect.go         # [Pre-S7] Efectos con duración, por estadística (buff/debuff/DoT/Stun/Regen)
-│   ├── spell.go                  # Struct Spell + constructores (daño, cura, buff/debuff, drain, riesgo, apuesta, área)
-│   ├── spellbook.go               # [B4] Progresión de hechizos por clase y nivel (LearnSpellsForLevel)
-│   ├── item.go                     # Struct Item: catálogo, rareza, efectos, grimorios, método Use() (Usable)
-│   ├── talent.go                    # [B7] Pool de talentos (tiers Base/Plus/ExtraPlus, restringidos por clase)
-│   ├── trigger.go                    # [B6/B7] CombatTrigger: disparadores de combate por evento
-│   ├── quest.go                       # Misiones simples (objetivo, progreso, recompensa)
-│   ├── roster.go                       # [B3] Roster: todos los personajes creados por el jugador
-│   ├── party.go                         # [B3] Party: hasta 4 activos, mochila y oro compartidos, bono de XP
-│   └── zone.go                           # [B11] Zone: biomas explorables con pool de enemigos temático
-└── game/                    # Lógica de juego interactiva
-    ├── combat.go             # [S6/B3/B13] Motor de combate: cola de iniciativa por Velocidad, resumen final
-    ├── combat_log.go          # [B12] CombatLogger: productor/consumidor por canal para el historial de combate
-    ├── exploration.go          # [B11/B12] 11 eventos de exploración por zona + animación de carga concurrente
-    ├── bossmenu.go               # Selección de jefe desde el menú principal, con pista de composición
-    ├── talents.go                 # Menú de selección de talento al subir de nivel
-    ├── quests.go                   # Diario de misiones y reclamo de recompensas
-    ├── inventory.go                 # [B13] Mochila/equipo del party + comparador de equipo antes de equipar
-    └── shop.go                       # Tienda: compra/venta y grimorios (aprendizaje de hechizos)
+│   ├── bestiary.go               # [S8-A] Bestiary: ficha registrada por enemigo inspeccionado, persistida en el Party
+│   ├── status_effect.go           # [Pre-S7] Efectos con duración, por estadística (buff/debuff/DoT/Stun/Regen)
+│   ├── spell.go                    # Spell + constructores (daño, cura, buff/debuff, drain, riesgo, apuesta, área, resurrección)
+│   ├── spellbook.go                 # [B4] Progresión de hechizos por clase y nivel (LearnSpellsForLevel)
+│   ├── item.go                       # Struct Item: catálogo, rareza, efectos, grimorios, método Use() (Usable)
+│   ├── talent.go                      # [B7] Pool de talentos (tiers Base/Plus/ExtraPlus, restringidos por clase)
+│   ├── trigger.go                      # [B6/B7] CombatTrigger: disparadores de combate por evento
+│   ├── quest.go                         # Misiones simples (objetivo, progreso, recompensa)
+│   ├── roster.go                         # [B3] Roster: todos los personajes creados por el jugador
+│   ├── party.go                           # [B3] Party: hasta 4 activos, mochila y oro compartidos, bono de XP
+│   ├── zone.go                             # [B11] Zone: biomas explorables con pool de enemigos temático
+│   ├── combat_state.go                      # [S8-D] CombatState + AdvanceCombat: motor de combate sin consola
+│   ├── combat_resolve.go                     # [S8-D] Funciones Resolve*: lógica de cada acción, sin stdin/stdout
+│   ├── combat_log.go                          # [S6/S8-D] CombatEvent + acumulador del historial de combate
+│   └── savegame.go                             # [S8] SaveGame + DTOs (incluye EnemyDTO/EnemyMoveDTO/BossPhaseDTO)
+├── game/                    # Cliente de consola: lee stdin, escribe stdout
+│   ├── combat.go             # [S6/B3/B13/S8-D] Cliente de consola del motor: arma CombatAction, imprime CombatEvent
+│   ├── exploration.go          # [B11/B12] 11 eventos de exploración por zona + animación de carga concurrente
+│   ├── bossmenu.go               # Selección de jefe desde el menú principal, con pista de composición
+│   ├── talents.go                 # Menú de selección de talento al subir de nivel
+│   ├── quests.go                   # Diario de misiones y reclamo de recompensas
+│   ├── inventory.go                 # [B13/S8-B] Mochila/equipo del party, comparador de equipo, uso de resurrección
+│   ├── shop.go                       # Tienda: compra/venta y grimorios (aprendizaje de hechizos)
+│   └── savefile.go                    # [S8] Menú de guardado/carga sobre 3 slots en saves/
+├── web/                     # [S8-E/F] Servidor HTTP + frontend de la demo multijugador
+│   ├── server.go             # net/http: registra rutas, embebe web/static con go:embed, lee PORT
+│   ├── room.go                 # Room: hasta 4 asientos, CombatState compartido, protegido con sync.RWMutex
+│   ├── handlers.go               # Handlers /api/pool, /api/join, /api/start, /api/state, /api/action
+│   └── static/                    # [S8-F] Frontend plano: index.html, app.js (polling), style.css
+├── cmd/
+│   └── seed/main.go         # [S8-G] Genera saves/pool.json con personajes pre-hechos de nivel 10-12
+└── saves/                   # Slots de guardado y pool.json (gitignored, generado en tiempo de ejecución)
 ```
 
-**Cómo se llega hasta acá:** `main.go` arma el `Roster` y el `Party` inicial y
-entra al Game Loop; cada opción del menú principal delega en una función de
-`game/` (`Explore`, `ChallengeBoss`, `OpenInventory`, `OpenShop`, `ShowQuests`),
-que a su vez opera sobre `*models.Party` y termina, si hay pelea, invocando
-`game.StartCombat`. `StartCombat` es el único punto que trata a aliados y
-enemigos por igual, a través de la interfaz `models.Combatant` — el resto del
-motor de combate no necesita saber si está golpeando al héroe o a un enemigo.
+**Cómo se llega hasta acá (consola):** `main.go` arma el `Roster` y el `Party`
+inicial y entra al Game Loop; cada opción del menú principal delega en una
+función de `game/` (`Explore`, `ChallengeBoss`, `OpenInventory`, `OpenShop`,
+`ShowQuests`), que a su vez opera sobre `*models.Party` y termina, si hay
+pelea, invocando `game.StartCombat`. Desde el Bloque D de la Semana 8,
+`StartCombat` ya no *es* el motor de combate: arma un `models.CombatAction`
+preguntando por stdin y se lo entrega a `models.AdvanceCombat`, que resuelve
+esa acción y todos los turnos automáticos que le siguen a través de la
+interfaz `models.Combatant` (implementada por `*Character` y `*Enemy` por
+igual) hasta la próxima decisión humana; `game/combat.go` solo imprime los
+`CombatEvent` que le llegan de vuelta.
+
+**Cómo se llega hasta acá (web):** `web/server.go` expone ese mismo
+`AdvanceCombat` por HTTP: `web/room.go` guarda un `*models.CombatState`
+compartido por los 4 asientos de la sala y `web/handlers.go` traduce cada
+request JSON en una llamada a sus métodos. Es el mismo motor que usa la
+consola — la separación del Bloque D es justo lo que hace posible que un
+handler HTTP y un bucle de `fmt.Scan` sean, ambos, "solo un cliente más".
 
 ---
 
@@ -226,3 +262,50 @@ goroutine que publique la respuesta por un `chan int`, y decidir qué pasa con
 una respuesta que llega tarde (se descarta o se reencola para el turno
 siguiente). Se dejó fuera a propósito para no acoplar el temporizador a la
 lectura de `stdin` del resto del motor.
+
+---
+
+## 🌐 Semana 8: Servicios Web, Serialización y Documentación Final
+
+La semana de cierre del curso suma **9 bloques (A-I)** sobre la base del
+proyecto ya completo, para llegar a una demo web multijugador: 4 estudiantes
+enfrentando juntos a un jefe, cada uno desde su propio navegador. El detalle
+jugable de cada sistema está en [`GUIDE.md`](GUIDE.md); las decisiones de
+diseño de cada bloque en [`ROADMAP-SEMANA8.md`](../ROADMAP-SEMANA8.md).
+
+| Bloque | Qué suma | Archivos clave |
+|---|---|---|
+| A | Bestiario: la información del enemigo ya no se regala, se descubre inspeccionando y queda registrada | `models/bestiary.go`, `models/savegame.go` |
+| B | Muerte y resurrección como estado real del juego: `[CAÍDO]`, Pluma de Fénix, hechizos de resurrección, sin XP para los caídos | `models/character.go`, `models/item.go`, `models/spell.go` |
+| C | CTB (Charge Time Battle): la Velocidad decide cuántas veces actúas, con costo de acción variable y rango de valores comprimido | `models/combat_state.go`, `models/class.go`, `models/enemy.go` |
+| D 🔑 | Motor de combate sin consola: `CombatState` + `AdvanceCombat`, DTOs de `Enemy`/`EnemyMove`/`BossPhase` — la pieza que habilita E, F y G | `models/combat_state.go`, `models/combat_resolve.go`, `models/savegame.go` |
+| E | API HTTP (`net/http`, stdlib) con una sala de hasta 4 asientos protegida por `sync.RWMutex`, sincronizada por polling | `web/server.go`, `web/room.go`, `web/handlers.go` |
+| F | Frontend plano (HTML/CSS/JS, sin frameworks) embebido en el binario con `go:embed` | `web/static/index.html`, `web/static/app.js`, `web/static/style.css` |
+| G | Generador de partidas pre-hechas (personajes nivel 10-12) para poblar el pool del servidor sin jugar horas antes de la clase | `cmd/seed/main.go` |
+| H | Despliegue: `Dockerfile` multi-stage para Render/Fly.io/Railway como plan principal, túnel `cloudflared` como plan B | `Dockerfile`, `render.yaml`, `web/server.go` |
+| I | Esta documentación: `GUIDE.md`, `README.md`, `DEMO.md` | — |
+
+**Mapeo a los temas de la Semana 8 del curso** (serialización, servicios web,
+testing):
+
+- **Serialización:** el `SaveGame` con DTOs exportados (`models/savegame.go`,
+  ya existente desde antes del Bloque A) es lo que hace posible tanto guardar
+  una partida de consola como construir el pool de `cmd/seed` — los mismos
+  DTOs, sin duplicar el modelo. El Bloque D suma los DTOs que faltaban
+  (`EnemyDTO`, `EnemyMoveDTO`, `BossPhaseDTO`) porque hasta entonces no existía
+  forma de serializar un `Enemy`; se usan para construir la respuesta HTTP
+  filtrada por el Bestiario (Bloque E.7), no para persistir un combate en
+  curso — eso queda fuera de alcance esta semana (ver "A futuro" en el
+  roadmap).
+- **Servicios web:** `web/server.go` es un servidor `net/http` de la librería
+  estándar (sin frameworks, tal como fijan las "Decisiones ya cerradas" del
+  roadmap) que expone el motor de combate del Bloque D como una API JSON.
+  `web/room.go` es el ejemplo de **concurrencia** de esta semana además del
+  patrón de la Semana 7: cada request HTTP corre en su propia goroutine, así
+  que dos estudiantes mandando `/api/action` a la vez son una condición de
+  carrera real, protegida con `sync.RWMutex` (marcado `CONCURRENCIA EJEMPLO`
+  en el código).
+- **Testing:** el proyecto sigue sin tests automatizados; la verificación de
+  cada bloque de esta semana usa el mismo patrón que los 13 bloques
+  anteriores — partida simulada por stdin, más el ensayo con dos navegadores
+  reales para los bloques E/F/H (ver [`DEMO.md`](DEMO.md)).

@@ -12,6 +12,7 @@ para jugar.
 - [Las 7 clases](#las-7-clases)
 - [El sistema de 4 estadísticas + Velocidad](#el-sistema-de-4-estadísticas--velocidad)
 - [Party y bono de XP](#party-y-bono-de-xp)
+- [Muerte y resurrección](#muerte-y-resurrección)
 - [Elementos](#elementos)
 - [Efectos de estado](#efectos-de-estado)
 - [Hechizos](#hechizos)
@@ -180,6 +181,40 @@ compañero en plena pelea cuesta, no premia a quien sobrevive.
 
 ---
 
+## Muerte y resurrección
+
+Cuando un personaje llega a 0 HP en combate, el juego lo anuncia
+(`💀 ¡Nombre ha caído en combate!`) y lo marca **[CAÍDO]** en su barra de
+estado durante el resto de la pelea; si cae todo el party a la vez, se avisa
+aparte (`💀 ¡TODO EL PARTY HA CAÍDO EN COMBATE!`). Un caído pierde de inmediato
+todos sus efectos de estado activos (ver [Efectos de estado](#efectos-de-estado))
+y no vuelve a tener turno propio hasta que alguien lo reviva.
+
+**Curar ya no revive por accidente:** usar una poción o un hechizo de
+curación sobre un caído falla con un mensaje claro en vez de devolverle la
+vida como ocurría antes de este bloque. Solo dos cosas lo reviven de verdad:
+
+- **🪶 Pluma de Fénix** (Consumible, Épico, 450 Oro): revive con **30%** de
+  Vida máxima. Usable **dentro y fuera de combate** — al elegir objetivo, el
+  juego solo te deja apuntar a caídos con este ítem (y solo a vivos con el
+  resto de consumibles de curación).
+- **Hechizos de resurrección** (`SpellRevive`, cuestan MP muy alto y ocupan el
+  mismo costo CT que curar/hacer buff, 110): *Reliquia de Vida* (Mago Blanco,
+  nivel 10, 35 MP, revive al 50%) y *Juramento de Luz* (Paladín, nivel 12,
+  40 MP, revive al 70%) — ver [Hechizos](#hechizos).
+
+**Morir tiene costo real:** un personaje caído al terminar el combate **no
+recibe XP** y **no cuenta como divisor** al repartir la XP de la victoria
+entre el party — la parte que le hubiera tocado se pierde, no se reparte
+entre los demás. El Oro sí va igual al fondo común.
+
+**Recuperación fuera de combate:** el evento *Campamento* de la exploración
+(ver [Zonas y exploración](#zonas-y-exploración)) revive a cualquier caído con
+**20%** de Vida además de curar a mitad de HP/MP a quienes siguen en pie —
+una salida sin gastar una Pluma de Fénix si el party quedó arrasado.
+
+---
+
 ## Elementos
 
 7 elementos de combate: `Fire`, `Water`, `Ice`, `Earth`, `Wind`, `Dark`, `Light`.
@@ -254,8 +289,10 @@ matarlo apenas se le revive.
 | Paladín | 4 | Bendición Mayor | Buff Def. Física |
 | Paladín | 8 | Resplandor Divino | Curación |
 | Paladín | 8 | Juicio Colectivo 🌐 | Daño en Área (~60% potencia a toda la oleada) |
+| Paladín | 12 | Juramento de Luz ✝️ | Resurrección (revive con 70% HP) |
 | Mago Blanco | 4 | Escudo Sagrado | Buff Def. Mágica |
 | Mago Blanco | 8 | Restauración Total | Curación |
+| Mago Blanco | 10 | Reliquia de Vida ✝️ | Resurrección (revive con 50% HP) |
 | Mago Negro | 4 | Corriente Oceánica | Daño (Water) |
 | Mago Negro | 6 | Bola de Fuego | Daño (Fire) — escala desde *Chispa de Fuego* |
 | Mago Negro | 8 | Lluvia de Meteoros 🌐 | Daño en Área (Fire) |
@@ -270,7 +307,8 @@ matarlo apenas se le revive.
 
 Los hechizos marcados ⚠️ tienen un costo táctico real más allá del Maná; 🎲
 tiene un resultado aleatorio de todo o nada; 🌐 golpea a toda la oleada
-enemiga viva a la vez (a menor potencia por objetivo). El daño/curación real de
+enemiga viva a la vez (a menor potencia por objetivo); ✝️ revive a un aliado
+caído (ver [Muerte y resurrección](#muerte-y-resurrección)). El daño/curación real de
 un hechizo es **Ataque Mágico efectivo + Poder del hechizo**, así que escala
 con tu clase y tu equipo, no solo con el hechizo en sí.
 
@@ -384,6 +422,7 @@ sobre la que se construyen los talentos-truco.
 | Elixir de Concentración | +6 Atq. Mágico durante 3 turnos | 45 |
 | Tónico de Hierro | +6 Def. Física durante 3 turnos | 40 |
 | Piedra de Retirada | Huida garantizada del combate al usarse | 60 |
+| 🪶 Pluma de Fénix (Épico) | Revive a un aliado caído con 30% de Vida máx. | 450 |
 
 ### Legendarios (solo caen de jefes, nunca en tienda)
 
