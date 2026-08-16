@@ -17,7 +17,31 @@ import (
 // jugador. Aquí solo se decide DÓNDE se guarda (3 ranuras en el disco) y CÓMO se le muestra
 // eso al jugador.
 
-const saveDir = "saves"
+// defaultSaveDir es la carpeta de guardado cuando nadie configura otra: relativa al
+// directorio desde el que se ejecuta el juego, que es lo natural al jugar en consola.
+const defaultSaveDir = "saves"
+
+// saveDirEnv es la variable de entorno que sobrescribe esa carpeta (Bloque H, Semana 8). Hace
+// falta porque dentro de un contenedor el directorio de trabajo no es el del código fuente, y
+// porque en un servidor puede convenir apuntar el guardado a un volumen montado aparte. Se
+// resuelve una sola vez al arrancar: cambiar la variable con el programa ya corriendo no tiene
+// efecto, que es justo lo que se quiere de una opción de despliegue.
+const saveDirEnv = "GOQUEST_SAVE_DIR"
+
+var saveDir = resolveSaveDir()
+
+func resolveSaveDir() string {
+	if dir := os.Getenv(saveDirEnv); dir != "" {
+		return dir
+	}
+	return defaultSaveDir
+}
+
+// SaveDir expone la carpeta de guardado en uso para que otros paquetes (cmd/seed al escribir
+// el pool, web al leerlo) no tengan que repetir la constante ni volver a leer el entorno.
+func SaveDir() string {
+	return saveDir
+}
 
 // SaveSlotCount es cuántas partidas guardadas puede tener el jugador a la vez.
 const SaveSlotCount = 3

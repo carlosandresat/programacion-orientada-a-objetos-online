@@ -242,7 +242,9 @@ func writePoolJSON(roster *models.Roster) error {
 		pool[i] = c.ToDTO()
 	}
 
-	const saveDir = "saves"
+	// game.SaveDir() en vez de una ruta local: así el servidor web (Bloque H) lee el pool
+	// exactamente de donde el seed lo escribió, incluso cuando GOQUEST_SAVE_DIR lo mueve.
+	saveDir := game.SaveDir()
 	if err := os.MkdirAll(saveDir, 0755); err != nil {
 		return fmt.Errorf("no se pudo crear la carpeta de guardado: %w", err)
 	}

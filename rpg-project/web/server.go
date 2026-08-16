@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
 )
 
 // staticFiles embebe el frontend del Bloque F (web/static/*) directamente en el binario del
@@ -24,16 +25,28 @@ var staticFiles embed.FS
 // "Decisiones ya cerradas" de ROADMAP-SEMANA8.md). El frontend del Bloque F es el primer
 // cliente real de esta API; hasta entonces se puede probar con curl.
 //
-// El pool de personajes es, por ahora, uno de cada clase generado en defaultPool() (ver
-// room.go): el generador real de partidas pre-hechas (Bloque G) reemplazará esa función por
-// personajes cargados de un pool.json sin que el resto de este paquete necesite cambiar.
+// El pool de personajes viene de loadPool() (ver room.go): lee el saves/pool.json que
+// escribió cmd/seed (Bloque G) y, si no lo encuentra, cae en defaultPool() para que el
+// servidor siga arrancando en una máquina donde nadie corrió el seed todavía.
 //
-// El puerto queda fijo a propósito -- hacerlo configurable por variable de entorno es un
-// ajuste de despliegue que le toca al Bloque H, junto con volver configurable saveDir.
-const addr = ":8080"
+// defaultPort es el puerto cuando nadie fija PORT -- la variable de entorno que Render y
+// Fly.io inyectan al desplegar el contenedor (Bloque H). Igual que saveDir en
+// game/savefile.go, se resuelve una sola vez al arrancar.
+const defaultPort = "8080"
+
+const portEnv = "PORT"
+
+func listenAddr() string {
+	port := os.Getenv(portEnv)
+	if port == "" {
+		port = defaultPort
+	}
+	return ":" + port
+}
 
 func main() {
-	room := NewRoom(defaultPool())
+	addr := listenAddr()
+	room := NewRoom(loadPool())
 
 	staticRoot, err := fs.Sub(staticFiles, "static")
 	if err != nil {
