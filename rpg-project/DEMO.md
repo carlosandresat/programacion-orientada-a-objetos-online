@@ -19,7 +19,7 @@ exactos para desplegar (**plan principal: nube**), el respaldo si algo falla en 
 
    El servidor imprime en su log cuál de los dos usó al arrancar — confírmalo antes de
    seguir:
-   - `✅ Pool cargado desde saves\pool.json: 7 personaje(s).` → correcto.
+   - `✅ Pool cargado desde saves\pool.json: 14 personaje(s).` → correcto (2 por clase).
    - `⚠️  No se encontró ...: uso el pool por defecto.` → falta correr el seed.
 
 2. **Elegir un jefe apropiado para la demo.** `POST /api/start` sin `boss` autoselecciona el

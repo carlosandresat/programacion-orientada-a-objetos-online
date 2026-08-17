@@ -49,6 +49,25 @@ var strategies = map[string]classStrategy{
 // sube Vida sin más criterio, para que el generador no rompa si el registro de clases crece.
 var defaultStrategy = classStrategy{talentPriority: []models.TalentKind{models.TalentVitality}}
 
+// namesPerClass da 2 nombres propios distintos por clase (demo del cierre de Semana 8: el
+// pool pasó de 1 a 2 personajes por clase para que los estudiantes puedan elegir de verdad
+// entre dos con la misma clase). NewCharacter(class, class) usaba la clase como nombre, lo
+// que era único con un solo personaje por clase pero colisionaría con dos -- el pool los
+// distingue por índice, pero el jugador los distingue por nombre en la pantalla del lobby.
+// defaultNames cubre cualquier clase futura sin entrada explícita aquí, igual que
+// defaultStrategy hace con los talentos.
+var namesPerClass = map[string][2]string{
+	"Warrior":     {"Gareth", "Brynn"},
+	"Rogue":       {"Silas", "Vex"},
+	"Paladín":     {"Cedric", "Elara"},
+	"Mago Blanco": {"Seraphina", "Alaric"},
+	"Mago Negro":  {"Malachar", "Nyx"},
+	"Nigromante":  {"Vorlag", "Morwenna"},
+	"Cazador":     {"Kael", "Thessaly"},
+}
+
+var defaultNames = [2]string{"Aldric", "Wren"}
+
 func main() {
 	classes := make([]string, 0, len(models.ClassRegistry))
 	for class := range models.ClassRegistry {
@@ -58,9 +77,15 @@ func main() {
 
 	roster := models.NewRoster()
 	for _, class := range classes {
-		c := buildCharacter(class)
-		roster.Add(c)
-		fmt.Printf("✅ %s (%s) generado en nivel %d\n", c.Name(), c.Class(), c.Level())
+		names, ok := namesPerClass[class]
+		if !ok {
+			names = defaultNames
+		}
+		for _, name := range names {
+			c := buildCharacter(name, class)
+			roster.Add(c)
+			fmt.Printf("✅ %s (%s) generado en nivel %d\n", c.Name(), c.Class(), c.Level())
+		}
 	}
 
 	if err := savePartySlots(roster); err != nil {
@@ -76,11 +101,11 @@ func main() {
 	fmt.Println("🌱 Generación de partidas pre-hechas completa.")
 }
 
-// buildCharacter crea un personaje de la clase dada, lo sube hasta un nivel objetivo
-// aleatorio entre targetLevelMin y targetLevelMax (aplicando un talento por cada nivel según
-// la estrategia de su clase) y lo equipa con lo mejor disponible en la tienda.
-func buildCharacter(class string) *models.Character {
-	c := models.NewCharacter(class, class)
+// buildCharacter crea un personaje con el nombre y la clase dados, lo sube hasta un nivel
+// objetivo aleatorio entre targetLevelMin y targetLevelMax (aplicando un talento por cada
+// nivel según la estrategia de su clase) y lo equipa con lo mejor disponible en la tienda.
+func buildCharacter(name, class string) *models.Character {
+	c := models.NewCharacter(name, class)
 	strategy, ok := strategies[class]
 	if !ok {
 		strategy = defaultStrategy
@@ -200,15 +225,20 @@ func pickBestItem(catalog []models.Item, filter func(models.Item) bool) *models.
 	return best
 }
 
-// savePartySlots reparte el roster generado en las ranuras 1 y 2 (deja la 3 libre para una
-// partida real de práctica) usando el mismo SaveToSlot que usa el juego para guardar desde
-// consola -- dos partidos de hasta 4 personajes cada uno, ya que Party.Add topa en
-// models.MaxPartySize.
+// savePartySlots reparte el PRINCIPIO del roster generado en ranuras de guardado reales,
+// hasta llenar game.SaveSlotCount-1 (deja siempre la última libre para una partida real de
+// práctica) -- partidos de hasta 4 personajes cada uno, ya que Party.Add topa en
+// models.MaxPartySize. Solo hay 3 ranuras en total (game.SaveSlotCount), así que con las 14
+// clases x 2 del pool actual, la mayoría de los personajes generados NO caben en una ranura:
+// eso no es un problema, porque el pool que consume la demo web sale de pool.json
+// (writePoolJSON, abajo), no de las ranuras. Las ranuras solo sirven para poder cargar un
+// party pre-hecho jugando en consola.
 func savePartySlots(roster *models.Roster) error {
 	characters := roster.Characters()
+	maxSlotsToFill := game.SaveSlotCount - 1
 
 	slot := 1
-	for start := 0; start < len(characters); start += models.MaxPartySize {
+	for start := 0; start < len(characters) && slot <= maxSlotsToFill; start += models.MaxPartySize {
 		end := start + models.MaxPartySize
 		if end > len(characters) {
 			end = len(characters)
