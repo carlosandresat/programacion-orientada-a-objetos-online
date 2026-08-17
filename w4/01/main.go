@@ -4,29 +4,29 @@ import (
 	"fmt"
 )
 
-// Defining a Struct for game items
+// Definiendo una Struct para los ítems del juego
 type Item struct {
 	Name     string
 	Category string
 	Value    int
 }
 
-// Defining a Struct for the Player
+// Definiendo una Struct para el Jugador
 type Character struct {
 	Name   string
 	Class  string
 	HP     int
 	MaxHP  int
-	Weapon Item   // Struct composition: Item embedded in Character
-	Bag    []Item // Slice of Structs
+	Weapon Item   // Composición de structs: Item embebido en Character
+	Bag    []Item // Slice de Structs
 }
 
 func main() {
-	fmt.Println("--- STRUCT INITIALIZATION ---")
+	fmt.Println("--- INICIALIZACIÓN DE STRUCTS ---")
 
 	sword := Item{Name: "Iron Sword", Category: "Weapon", Value: 15}
 
-	// Instantiating Character using field-name initialization
+	// Instanciando Character usando inicialización por nombre de campo
 	player := Character{
 		Name:   "Aragorn",
 		Class:  "Warrior",
@@ -36,7 +36,7 @@ func main() {
 		Bag:    []Item{{Name: "Health Potion", Category: "Consumable", Value: 25}, {Name: "Mega Potion", Category: "Consumable", Value: 100}},
 	}
 
-	fmt.Printf("Hero: %s (%s) | Equipped Weapon: %s (Damage: %d)\n",
+	fmt.Printf("Héroe: %s (%s) | Arma Equipada: %s (Daño: %d)\n",
 		player.Name, player.Class, player.Weapon.Name, player.Weapon.Value)
 }
 

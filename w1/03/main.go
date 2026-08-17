@@ -11,14 +11,14 @@ func main() {
 	characterClass := "Mage"
 	var startingWeapon string
 
-	// If statement with an inline short assignment (scope limited to the IF)
+	// Sentencia if con una declaración corta en línea (el alcance queda limitado al IF)
 	if remainingHP := currentHP; remainingHP <= 20 {
-		fmt.Println("Warning: Critical Health! Use a potion immediately.")
+		fmt.Println("Advertencia: ¡Vida crítica! Usa una poción de inmediato.")
 	} else {
-		fmt.Println("Health status: Stable.")
+		fmt.Println("Estado de salud: Estable.")
 	}
 
-	// Switch statement for class setup
+	// Sentencia switch para la configuración de clase
 	switch characterClass {
 	case "Warrior":
 		startingWeapon = "Iron Sword"
@@ -30,7 +30,7 @@ func main() {
 		startingWeapon = "Fists"
 	}
 
-	fmt.Printf("Class: %s | Equipped Weapon: %s\n", characterClass, startingWeapon)
+	fmt.Printf("Clase: %s | Arma Equipada: %s\n", characterClass, startingWeapon)
 }
 
 /*

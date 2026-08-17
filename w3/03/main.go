@@ -5,27 +5,27 @@ import (
 )
 
 func main() {
-	fmt.Println("--- MONSTER DATABASE (MAPS) ---")
+	fmt.Println("--- BASE DE DATOS DE MONSTRUOS (MAPS) ---")
 
-	// Initializing a map using make() -> Key: Monster Name, Value: HP
+	// Inicializando un map con make() -> Clave: Nombre del Monstruo, Valor: Vida
 	monsterBestiary := make(map[string]int)
 
-	// Inserting key-value pairs
+	// Insertando pares clave-valor
 	monsterBestiary["Goblin"] = 30
 	monsterBestiary["Orc"] = 80
 	monsterBestiary["Dragon"] = 500
 
-	// Checking if a monster exists in the database
+	// Verificando si un monstruo existe en la base de datos
 	searchTarget := "Orc"
 	hp, exists := monsterBestiary[searchTarget]
 
 	if exists {
-		fmt.Printf("Found! %s has %d HP base.\n", searchTarget, hp)
+		fmt.Printf("¡Encontrado! %s tiene %d de Vida base.\n", searchTarget, hp)
 	} else {
-		fmt.Printf("%s is unknown in this region.\n", searchTarget)
+		fmt.Printf("%s es desconocido en esta región.\n", searchTarget)
 	}
 
-	// Deleting a key from the map
+	// Eliminando una clave del map
 	delete(monsterBestiary, "Goblin")
 }
 

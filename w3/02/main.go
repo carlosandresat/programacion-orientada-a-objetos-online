@@ -5,21 +5,21 @@ import (
 )
 
 func main() {
-	fmt.Println("--- DYNAMIC INVENTORY (SLICES) ---")
+	fmt.Println("--- INVENTARIO DINÁMICO (SLICES) ---")
 
-	// Declaring a dynamic slice for loot collection
+	// Declarando un slice dinámico para recolectar botín
 	var backpack []string
 
-	// Adding items dynamically using append()
+	// Agregando ítems dinámicamente con append()
 	backpack = append(backpack, "Health Potion")
 	backpack = append(backpack, "Mana Potion")
 	backpack = append(backpack, "Golden Key")
 
-	fmt.Printf("Backpack items: %v | Total items: %d | Current Capacity: %d\n", backpack, len(backpack), cap(backpack))
+	fmt.Printf("Objetos en la mochila: %v | Total de objetos: %d | Capacidad actual: %d\n", backpack, len(backpack), cap(backpack))
 
-	// Slicing an existing slice [start:end] (end is exclusive)
+	// Recortando (slicing) un slice existente [inicio:fin] (fin es exclusivo)
 	potionsOnly := backpack[0:2]
-	fmt.Printf("Quick slots (Potions only): %v\n", potionsOnly)
+	fmt.Printf("Espacios rápidos (solo pociones): %v\n", potionsOnly)
 }
 
 /*

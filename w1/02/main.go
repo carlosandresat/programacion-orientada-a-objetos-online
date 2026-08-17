@@ -10,25 +10,25 @@ func main() {
 	var currentHP int = 100
 	var maxHP float64 = 100.0
 
-	// Explicit Type Conversion is MANDATORY to calculate percentage
+	// La conversión de tipo explícita es OBLIGATORIA para calcular el porcentaje
 	hpPercentage := (float64(currentHP) / maxHP) * 100
-	fmt.Printf("Initial HP Percentage: %.1f%%\n", hpPercentage)
+	fmt.Printf("Porcentaje de Vida Inicial: %.1f%%\n", hpPercentage)
 
-	// Pointers: Modifying the variable directly via its memory address
+	// Apuntadores: modificando la variable directamente a través de su dirección de memoria
 	var hpPointer *int = &currentHP
-	*hpPointer = *hpPointer - 35 // Simulating taking trap damage
+	*hpPointer = *hpPointer - 35 // Simulando daño recibido por una trampa
 
-	fmt.Printf("After trap encounter, current HP updated via pointer: %d\n", currentHP)
+	fmt.Printf("Tras el encuentro con la trampa, la vida actual se actualizó vía apuntador: %d\n", currentHP)
 
 	potionHealAmount := 25
 	*hpPointer = *hpPointer + potionHealAmount
 
-	fmt.Printf("After potion taken, current HP updated via pointer: %d\n", currentHP)
+	fmt.Printf("Tras beber la poción, la vida actual se actualizó vía apuntador: %d\n", currentHP)
 }
 
 /*
-El Reto de la Pócima de Restauración:
-Su misión es crear una nueva variable llamada potionHealAmount := 25.
-Luego, utilizando el puntero existente (hpPointer), deben sumarle ese valor a la salud actual del héroe
-para simular que bebió una pócima. Al final, imprimirán el nuevo valor de currentHP.
+El Reto del Veneno Persistente:
+Creen una variable poisonDamagePerTurn := 5. Usando el puntero existente (hpPointer),
+resten ese daño de currentHP tres veces seguidas dentro de un bucle for (simulando 3 turnos
+envenenado), imprimiendo el valor de currentHP después de cada turno.
 */

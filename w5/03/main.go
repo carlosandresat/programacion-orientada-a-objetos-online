@@ -10,27 +10,27 @@ type Character struct {
 	potions int
 }
 
-// Method returning an error if action is invalid
+// Método que retorna un error si la acción es inválida
 func (c *Character) UsePotion() (int, error) {
 	if c.potions <= 0 {
-		// Returning 0 healed amount and a custom error
-		return 0, errors.New("out of potions: cannot heal")
+		// Retornando 0 de curación y un error personalizado
+		return 0, errors.New("sin pociones disponibles: no se puede curar")
 	}
 
 	c.potions--
 	c.hp += 30
-	return 30, nil // nil means "no error occurred"
+	return 30, nil // nil significa "no ocurrió ningún error"
 }
 
 func main() {
 	player := Character{hp: 50, potions: 0}
 
-	// Classic Go error checking pattern
+	// Patrón clásico de manejo de errores en Go
 	healed, err := player.UsePotion()
 	if err != nil {
-		fmt.Printf("❌ Failed to use item: %s\n", err)
+		fmt.Printf("❌ No se pudo usar el objeto: %s\n", err)
 	} else {
-		fmt.Printf("💖 Successfully healed %d HP!\n", healed)
+		fmt.Printf("💖 ¡Curación exitosa de %d de Vida!\n", healed)
 	}
 }
 

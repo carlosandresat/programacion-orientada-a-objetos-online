@@ -7,16 +7,16 @@ import (
 )
 
 func main() {
-	// Character configuration using explicit and short declarations
+	// Configuración del personaje usando declaración explícita y corta
 	var characterName string = "Aragorn"
 	characterLevel := 1
-	var currentHP int // Demonstrating Zero-Value (Defaults to 0)
+	var currentHP int // Demostrando el Valor Cero (por defecto es 0)
 
-	// Setting starting HP after spawn
+	// Estableciendo la vida inicial tras aparecer en el juego
 	currentHP = 100
 	isAlive := true
 
-	fmt.Printf("Hero: %s | Level: %d | HP: %d | Alive: %t\n", characterName, characterLevel, currentHP, isAlive)
+	fmt.Printf("Héroe: %s | Nivel: %d | Vida: %d | Vivo: %t\n", characterName, characterLevel, currentHP, isAlive)
 }
 
 /*

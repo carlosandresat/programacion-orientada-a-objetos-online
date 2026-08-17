@@ -2,16 +2,16 @@ package main
 
 import (
 	"fmt"
-	// Importing local package (assuming module name is "rpg_game")
+	// Importando un paquete local (asumiendo que el módulo se llama "rpg_game")
 	"rpg_game/combat"
 )
 
 func main() {
-	fmt.Println("--- GAME START ---")
+	fmt.Println("--- INICIO DEL JUEGO ---")
 
-	// Accessing exported elements from the package
+	// Accediendo a elementos exportados desde el paquete
 	combat.PerformAction()
 
 	enemy := combat.Enemy{Name: "Orc Orcson", HP: 120}
-	fmt.Printf("Spawned: %s with %d HP\n", enemy.Name, enemy.HP)
+	fmt.Printf("Apareció: %s con %d de Vida\n", enemy.Name, enemy.HP)
 }

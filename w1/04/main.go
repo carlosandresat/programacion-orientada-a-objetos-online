@@ -10,25 +10,25 @@ func main() {
 	stamina := 50
 	monstersDefeated := 0
 
-	// Using for as a conditional loop (classic "while" behavior)
+	// Usando for como bucle condicional (comportamiento clásico de "while")
 	for stamina > 0 {
 		stamina -= 15
 		monstersDefeated++
-		fmt.Printf("Monster defeated! Current Stamina: %d\n", stamina)
+		fmt.Printf("¡Monstruo derrotado! Resistencia actual: %d\n", stamina)
 
 		if stamina < 15 {
-			fmt.Println("Not enough stamina for another battle. Retreating to town!")
-			break // Exiting the loop safely
+			fmt.Println("No hay suficiente resistencia para otra batalla. ¡Retirándose al pueblo!")
+			break // Saliendo del bucle de forma segura
 		}
 	}
 
-	fmt.Printf("Training complete. Total monsters defeated: %d\n", monstersDefeated)
+	fmt.Printf("Entrenamiento completo. Total de monstruos derrotados: %d\n", monstersDefeated)
 }
 
 /*
 El Reto del Combate por Turnos:
 Simular una ráfaga de ataques usando un for indexado clásico (for i := 1; i <= 5; i++)
 que represente 5 rondas de combate. En cada turno, si el número de ronda (i) es igual a 3,
-deben usar la instrucción continue e imprimir "Turn 3: Enemy dodged the attack!".
+deben usar la instrucción continue e imprimir "Turno 3: ¡El enemigo esquivó el ataque!".
 Para las demás rondas, deben restar 10 puntos de salud a un enemigo imaginario.
 */

@@ -2,17 +2,17 @@ package combat
 
 import "fmt"
 
-// Capitalized fields and functions are EXPORTED (Public)
+// Los campos y funciones en mayúscula están EXPORTADOS (Públicos)
 type Enemy struct {
 	Name string
 	HP   int
 }
 
 func PerformAction() {
-	fmt.Println("Combat package initialized.")
+	fmt.Println("Paquete de combate inicializado.")
 }
 
-// Executed automatically ONCE when the package is loaded
+// Se ejecuta automáticamente UNA VEZ cuando el paquete se carga
 func init() {
-	fmt.Println("[System] Combat database loaded successfully.")
+	fmt.Println("[Sistema] Base de datos de combate cargada exitosamente.")
 }

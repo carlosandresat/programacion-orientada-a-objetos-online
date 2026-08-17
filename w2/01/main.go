@@ -4,14 +4,14 @@ import (
 	"fmt"
 )
 
-// Named and multiple returns: calculates base attack damage and if it was a critical hit
+// Retornos con nombre y múltiples: calcula el daño de ataque base y si fue un golpe crítico
 func calculateAttack(baseDamage int, critChance float64) (finalDamage int, isCrit bool) {
-	// Hardcoded simulation for example purposes (20% crit chance achieved)
+	// Simulación fija con fines de ejemplo (se logra una probabilidad de crítico del 20%)
 	isCrit = critChance >= 0.80
 
 	if isCrit {
 		max := baseDamage * 2
-		return max, isCrit // Explicit return is also allowed
+		return max, isCrit // También se permite un return explícito
 	}
 
 	finalDamage = baseDamage
@@ -19,13 +19,21 @@ func calculateAttack(baseDamage int, critChance float64) (finalDamage int, isCri
 }
 
 func main() {
-	fmt.Println("--- COMBAT LOG ---")
+	fmt.Println("--- REGISTRO DE COMBATE ---")
 
-	// Receiving multiple values
+	// Recibiendo múltiples valores
 	damage, crit := calculateAttack(15, 0.85)
-	fmt.Printf("Player deals %d damage. Critical hit: %t\n", damage, crit)
+	fmt.Printf("El jugador inflige %d de daño. Golpe crítico: %t\n", damage, crit)
 
-	// Using the blank identifier to discard the boolean value
+	// Usando el identificador en blanco para descartar el valor booleano
 	onlyDamage, _ := calculateAttack(10, 0.10)
-	fmt.Printf("Normal strike deals %d damage.\n", onlyDamage)
+	fmt.Printf("El golpe normal inflige %d de daño.\n", onlyDamage)
 }
+
+/*
+El Reto del Golpe Doble:
+Creen una función calculateComboAttack(baseDamage int, hits int) (totalDamage int, isComboComplete bool)
+que multiplique baseDamage por hits para obtener el daño total, y que isComboComplete sea true
+solo si hits es mayor o igual a 3. Prueben la función con un combo de 2 golpes y otro de 4 golpes,
+imprimiendo ambos resultados.
+*/

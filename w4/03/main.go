@@ -17,25 +17,25 @@ type Character struct {
 	Bag   []Item
 }
 
-// Constructor (Factory Function) returning a pointer to Character
+// Constructor (Función de Fábrica) que retorna un puntero a Character
 func NewCharacter(name string, class string) *Character {
-	// Enforcing valid default values upon creation
+	// Forzando valores por defecto válidos al momento de la creación
 	return &Character{
 		Name:  name,
 		Class: class,
 		HP:    100,
 		MaxHP: 100,
-		Bag:   make([]Item, 0), // Pre-allocating slice to avoid nil-pointer errors
+		Bag:   make([]Item, 0), // Pre-asignando el slice para evitar errores de apuntador nulo
 	}
 }
 
 func main() {
-	fmt.Println("--- CONSTRUCTOR EXECUTION ---")
+	fmt.Println("--- EJECUCIÓN DEL CONSTRUCTOR ---")
 
-	// Using the factory function
+	// Usando la función de fábrica
 	hero := NewCharacter("Gimli", "Dwarf Warrior")
 
-	fmt.Printf("Created: %s (%s) | HP: %d/%d | Bag items: %d\n",
+	fmt.Printf("Creado: %s (%s) | Vida: %d/%d | Objetos en la mochila: %d\n",
 		hero.Name, hero.Class, hero.HP, hero.MaxHP, len(hero.Bag))
 }
 

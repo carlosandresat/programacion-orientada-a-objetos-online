@@ -14,11 +14,11 @@ func NewCharacter(name string, maxHP int) *Character {
 	return &Character{name: name, hp: maxHP, maxHP: maxHP}
 }
 
-// Setter with validation logic to protect object state
+// Setter con lógica de validación para proteger el estado del objeto
 func (c *Character) SetHP(newHP int) {
 	if newHP > c.maxHP {
 		c.hp = c.maxHP
-		fmt.Printf("⚠️ Overheal prevented! HP capped at max (%d).\n", c.maxHP)
+		fmt.Printf("⚠️ ¡Sobrecuración evitada! Vida limitada al máximo (%d).\n", c.maxHP)
 		return
 	}
 	if newHP < 0 {
@@ -31,9 +31,9 @@ func (c *Character) SetHP(newHP int) {
 func main() {
 	player := NewCharacter("Legolas", 100)
 
-	// Trying to set an invalid HP value
+	// Intentando establecer un valor de Vida inválido
 	player.SetHP(-10)
-	fmt.Printf("Current valid HP: %d\n", player.hp)
+	fmt.Printf("Vida actual válida: %d\n", player.hp)
 }
 
 // Agreguen el campo privado shield (int, máx 50) y su método SetShield(amount int).

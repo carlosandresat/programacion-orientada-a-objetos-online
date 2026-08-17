@@ -4,31 +4,31 @@ import (
 	"fmt"
 )
 
-// Pass by value: operates on a memory copy
+// Paso por valor: opera sobre una copia en memoria
 func takeDamageValue(hp int, damage int) {
 	hp -= damage
-	fmt.Printf("[Inside Function - Value] HP reduced to: %d\n", hp)
+	fmt.Printf("[Dentro de la función - Valor] Vida reducida a: %d\n", hp)
 }
 
-// Pass by reference: operates on the original memory address
+// Paso por referencia: opera sobre la dirección de memoria original
 func takeDamageReference(hp *int, damage int) {
-	*hp -= damage // Modifying the value at the pointer address
-	fmt.Printf("[Inside Function - Reference] HP reduced to: %d\n", *hp)
+	*hp -= damage // Modificando el valor en la dirección del apuntador
+	fmt.Printf("[Dentro de la función - Referencia] Vida reducida a: %d\n", *hp)
 }
 
 func main() {
 	heroHP := 100
 
-	fmt.Println("--- TRAP ENCOUNTER ---")
-	// Testing Pass by Value
+	fmt.Println("--- ENCUENTRO CON UNA TRAMPA ---")
+	// Probando el paso por valor
 	takeDamageValue(heroHP, 30)
-	fmt.Printf("HP in main after value function: %d (No change!)\n", heroHP)
+	fmt.Printf("Vida en main tras la función por valor: %d (¡Sin cambios!)\n", heroHP)
 
 	fmt.Println("--------------------------------------------------")
 
-	// Testing Pass by Reference
+	// Probando el paso por referencia
 	takeDamageReference(&heroHP, 30)
-	fmt.Printf("HP in main after reference function: %d (Permanently changed!)\n", heroHP)
+	fmt.Printf("Vida en main tras la función por referencia: %d (¡Cambio permanente!)\n", heroHP)
 }
 
 /*

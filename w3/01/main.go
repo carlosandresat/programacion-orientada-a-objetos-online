@@ -5,22 +5,22 @@ import (
 )
 
 func main() {
-	fmt.Println("--- EQUIPPED SLOTS (ARRAYS) ---")
+	fmt.Println("--- ESPACIOS DE EQUIPO (ARRAYS) ---")
 
-	// Declaring a fixed array for equipped gear: [Weapon, Armor, Accessory]
+	// Declarando un array de tamaño fijo para el equipo: [Arma, Armadura, Accesorio]
 	var equippedGear [3]string
 
-	// Arrays start with zero-values (empty strings "")
-	fmt.Printf("Default gear state: %q\n", equippedGear)
+	// Los arrays inician con valores cero (strings vacíos "")
+	fmt.Printf("Estado por defecto del equipo: %q\n", equippedGear)
 
-	// Assigning items to specific slots
+	// Asignando ítems a espacios específicos
 	equippedGear[0] = "Iron Sword"
 	equippedGear[1] = "Leather Armor"
 	equippedGear[2] = "Ring of Health"
 
-	// Iterating over a fixed array using traditional loop
+	// Recorriendo un array de tamaño fijo con un bucle tradicional
 	for i := 0; i < len(equippedGear); i++ {
-		fmt.Printf("Slot [%d]: %s\n", i, equippedGear[i])
+		fmt.Printf("Espacio [%d]: %s\n", i, equippedGear[i])
 	}
 }
 

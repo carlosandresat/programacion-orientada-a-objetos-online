@@ -4,29 +4,30 @@ import (
 	"fmt"
 )
 
-// A function that returns another function (Higher-Order Function / Closure)
+// Una función que retorna otra función (Función de Orden Superior / Closure)
 func createStatBuff(buffAmount int) func(int) int {
-	// The returned anonymous function "closes over" the buffAmount variable
+	// La función anónima retornada "encierra" (closure) la variable buffAmount
 	return func(currentStat int) int {
 		return currentStat + buffAmount
 	}
 }
 
 func main() {
-	fmt.Println("--- ENCHANTMENT SYSTEM ---")
+	fmt.Println("--- SISTEMA DE ENCANTAMIENTOS ---")
 
-	// Creating a specific closure instance for a permanent "+15 Attack" spell
+	// Creando una instancia de closure específica para un hechizo permanente "+15 Ataque"
 	attackEnchantment := createStatBuff(15)
 
 	warriorAttack := 20
-	fmt.Printf("Original Attack: %d\n", warriorAttack)
+	fmt.Printf("Ataque Original: %d\n", warriorAttack)
 
-	// Applying the closure
+	// Aplicando el closure
 	warriorAttack = attackEnchantment(warriorAttack)
-	fmt.Printf("Enchanted Attack: %d\n", warriorAttack)
+	fmt.Printf("Ataque Encantado: %d\n", warriorAttack)
 }
 
 /*
+El Reto del Veneno Acumulativo:
 Crea un closure llamado createPoisonTicks(damagePerTick int) func() int.
 Debe rastrear internamente un acumulador de daño.
 Cada vez que la función retornada sea llamada, debe sumar el damagePerTick
